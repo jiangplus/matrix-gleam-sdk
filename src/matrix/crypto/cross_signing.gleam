@@ -125,6 +125,17 @@ pub fn self_sign_device(
   sign_object(cs.self_signing, user_id, device_object)
 }
 
+/// Sign another user's master key object with our user-signing key — the act
+/// of verifying that user. Returns the signed `CanonicalJson` (the value
+/// `sign_user` wraps for upload).
+pub fn user_sign_master(
+  cs: CrossSigning,
+  our_user_id: String,
+  their_master_object: Json,
+) -> Json {
+  sign_object(cs.user_signing, our_user_id, their_master_object)
+}
+
 /// Build the `CrossSigningKey` object (unsigned) for one key.
 fn key_object(user_id: String, usage: String, public: BitArray) -> Json {
   let id = "ed25519:" <> p.encode_base64(public)

@@ -248,12 +248,24 @@ gleam run -m smoke       # live connectivity check against matrix.org
 node interop/interop.mjs # cross-check Olm, Megolm, SAS, key backup against libolm
 ```
 
-The test suite covers the primitives (ECDH/Ed25519/AES/HKDF round-trips, varint
-and canonical-JSON encoding), the Olm ratchet (handshake, bidirectional
-conversation, out-of-order delivery), the Megolm ratchet (including a reseed past
-the 2^8 boundary), the full engine flow (signed device keys, room-key sharing
-over Olm, an encrypted round-trip between two vaults, replay rejection, and a
-persistence round-trip), and the trust layer (cross-signing chain verification,
-SAS symmetry, SSSS and recovery-key round-trips, and key-backup of a real Megolm
-session). The interop script additionally checks the SAS codes/MAC and the
-key-backup encryption byte-for-byte against libolm.
+The suite is ~100 tests across thirteen files:
+
+- **Primitives** — known-answer tests against the published RFC/NIST vectors
+  (SHA-256, HMAC RFC 4231, HKDF RFC 5869, PBKDF2-SHA-512), plus base64/base58
+  known values, AES-CTR self-inversion, and canonical-JSON edge cases.
+- **Wire format** — varint and tagged-field encoding, including multi-byte
+  varints and truncation handling.
+- **Events & rooms** — decoding across message/state/ephemeral/media shapes, and
+  folding state into a `Room` (last-write-wins, membership transitions).
+- **Ratchets** — Olm (handshake, bidirectional, out-of-order) and Megolm
+  (including a reseed past the 2^8 boundary).
+- **Persistence** — Olm account/session and Megolm/Vault save-and-reload that
+  still encrypt and decrypt after the round-trip.
+- **Engine** — the type-1 Olm path, Megolm replay across many messages, and
+  error handling for unknown sessions / corrupt state.
+- **Trust** — cross-signing chain verification (incl. verifying another user),
+  SAS symmetry/commitment/MAC, SSSS and recovery-key round-trips, the SSSS key
+  check, and key-backup of a real Megolm session.
+
+The interop script additionally checks the SAS codes/MAC and the key-backup
+encryption byte-for-byte against libolm.
