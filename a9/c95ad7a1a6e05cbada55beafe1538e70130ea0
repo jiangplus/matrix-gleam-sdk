@@ -1,0 +1,82 @@
+test/megolm_test.gleam
+  s_f05bd8a9e179ca::t_703e12054e8958 1,60,92
+  s_f05bd8a9e179ca::t_3778b7368d3c68 2-59,61-91,93-96
+test/primitives_test.gleam
+  s_f05bd8a9e179ca::t_e17ed73b89f206 23
+  s_f05bd8a9e179ca::t_2520a6c0688178 2
+  s_f05bd8a9e179ca::t_6400d0180a7b5e 12-14,19,25-27
+  s_f05bd8a9e179ca::t_9ee3c2adf2d067 1,3-11,15-17,20-22,24,28-66
+  s_f05bd8a9e179ca::t_710790040ae3fc 18
+test/olm_test.gleam
+  s_f05bd8a9e179ca::t_4b3de087fe8135 1
+  s_f05bd8a9e179ca::t_425a4155c1c383 2-99
+interop/interop.mjs
+  s_f05bd8a9e179ca::t_b4607a0745dc85 1-111,113-123
+  s_f05bd8a9e179ca::t_df02df258e7ad5 112
+src/crypto_ffi.mjs
+  s_f05bd8a9e179ca::t_e2adfa212b6e3e 83-84
+  s_f05bd8a9e179ca::t_13b4247c643dbb 1-82,85-148
+README.md
+  s_f05bd8a9e179ca::t_690ab7efc395aa 8-12
+  s_f05bd8a9e179ca::t_b77de90b7639c5 26-46
+  s_f05bd8a9e179ca::t_32c933d836e5bf 116-203
+src/matrix/crypto/wire.gleam
+  s_f05bd8a9e179ca::t_24b061806776c2 16-19
+  s_f05bd8a9e179ca::t_eefc4f8a8b537e 1-15,20-89
+src/matrix/crypto/megolm.gleam
+  s_f05bd8a9e179ca::t_55eb0ad8da6fd3 230-266
+  s_f05bd8a9e179ca::t_aa843a562a4e88 1-229,267-357
+src/matrix/e2ee.gleam
+  s_f05bd8a9e179ca::t_a7f13988e3c791 19
+  s_f05bd8a9e179ca::t_651fb1b2284b11 1-18,20-346
+test/crypto_engine_test.gleam
+  s_f05bd8a9e179ca::t_3033ef27931da3 1
+  s_f05bd8a9e179ca::t_b192957a098c8f 156
+  s_f05bd8a9e179ca::t_90b923fb0986ca 3-4,6-14,16-17,27-28,43-45,49,52,54-67,71-73,75,78-90,92-94,96-98,100-102,104,106-111,113,116-118,120-122,124-126,150-151,163,167-168,173-174,177-179
+  s_f05bd8a9e179ca::t_40b152f4d465fd 2,5,15,18-26,29-42,46-48,50-51,53,68-70,74,76-77,91,95,99,103,105,112,114-115,119,123,127-149,152-155,157-162,164-166,169-172,175-176,180-183
+src/matrix/crypto/olm.gleam
+  s_f05bd8a9e179ca::t_542e3b7fde0107 382-384
+  s_f05bd8a9e179ca::t_593a1f068dc903 1-11,13,15-381,385-667
+  s_f05bd8a9e179ca::t_7796a66476b63c 12,14
+  s_f05bd8a9e179ca::t_337eba53c5ca56 668-810
+src/matrix/crypto.gleam
+  s_f05bd8a9e179ca::t_0cce9d44b50f85 1-11,13-320,322-563,566-694
+  s_f05bd8a9e179ca::t_070d269d2a88a4 321
+  s_f05bd8a9e179ca::t_4e29d06fb587e4 12
+  s_f05bd8a9e179ca::t_a28c1e67f2649f 564-565
+.gitignore
+  s_f05bd8a9e179ca::t_e0191c67ce8de7 8
+  s_f05bd8a9e179ca::t_896d2d398f13c2 5-7
+src/matrix/crypto/primitives.gleam
+  s_f05bd8a9e179ca::t_fc3605b0d05f5d 9
+  s_f05bd8a9e179ca::t_f4f1c664131438 1-8,10-116,118-155
+  s_f05bd8a9e179ca::t_78eaf7aba150bd 117
+src/env_ffi.mjs
+  s_f05bd8a9e179ca::t_5ee0431b706f1c 1-18
+src/matrix/api.gleam
+  s_f05bd8a9e179ca::t_75ef35a4b95525 83-113
+src/examples/register.gleam
+  s_f05bd8a9e179ca::t_eff4a357d8d6ef 2,13,15,17,19,27,40,50-51,53,70,83,86-88,92,94-98
+  s_f05bd8a9e179ca::t_02eb53b7ea6cf7 1,3-12,14,16,18,20-26,28-39,41-49,52,54-69,71-82,84-85,89-91,93,99-106
+.env.example
+  s_f05bd8a9e179ca::t_e0191c67ce8de7 1-5
+src/matrix.gleam
+  s_f05bd8a9e179ca::t_0d9d3dd7e2ab14 93-211
+  s_f05bd8a9e179ca::t_6ed606e3aa5cfc 29-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "a9c95ad7a1a6e05cbada55beafe1538e70130ea0",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
