@@ -29,11 +29,15 @@ built-in `node:crypto`; there is nothing else underneath. No libolm, no vodozema
   HMAC, AES-CBC, all from `node:crypto`. The ratchets and the entire account/session
   state are pure, immutable Gleam values.
 
+For how this surface lines up with a real client's needs, see
+[COVERAGE.md](COVERAGE.md) — a map of the `matrix-js-sdk` API that
+[Cinny](https://github.com/cinnyapp/cinny) exercises onto this SDK.
+
 ## Modules
 
 | Module                    | Contents |
 |---------------------------|----------|
-| `matrix`                  | Login, sessions, sending, rooms, history, profiles — the facade |
+| `matrix`                  | The facade: sessions, rooms, sending, reactions/replies/edits, history, relations & context, account data, profiles, media, spaces, devices, push |
 | `matrix/sync`             | `/sync` long-polling: `once` and the auto-retrying `stream` loop |
 | `matrix/room`             | Pure folding of state events into `Room` snapshots |
 | `matrix/event`            | The `Event` type, its decoder, and content helpers |

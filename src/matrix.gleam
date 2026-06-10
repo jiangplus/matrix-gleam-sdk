@@ -774,7 +774,544 @@ fn membership_action(
   )
 }
 
+// --- Reactions, replies, edits -----------------------------------------
+// These are ordinary events with an `m.relates_to`; the helpers just build
+// the right content so callers don't have to remember the shapes.
+
+/// React to an event with an emoji (`m.reaction` / `m.annotation`).
+pub fn send_reaction(
+  client: Client,
+  room_id: String,
+  target_event_id: String,
+  key: String,
+) -> Promise(Result(String, Error)) {
+  send_event(
+    client,
+    room_id,
+    "m.reaction",
+    json.object([
+      #(
+        "m.relates_to",
+        json.object([
+          #("rel_type", json.string("m.annotation")),
+          #("event_id", json.string(target_event_id)),
+          #("key", json.string(key)),
+        ]),
+      ),
+    ]),
+  )
+}
+
+/// Send a plain-text reply to another event (`m.in_reply_to`).
+pub fn send_reply(
+  client: Client,
+  room_id: String,
+  target_event_id: String,
+  body: String,
+) -> Promise(Result(String, Error)) {
+  send_message(client, room_id, [
+    #("msgtype", json.string("m.text")),
+    #("body", json.string(body)),
+    #(
+      "m.relates_to",
+      json.object([
+        #(
+          "m.in_reply_to",
+          json.object([#("event_id", json.string(target_event_id))]),
+        ),
+      ]),
+    ),
+  ])
+}
+
+/// Edit a previous text message in place (`m.replace`). Clients show the
+/// `m.new_content`; the top-level body is the `* fallback` for older clients.
+pub fn edit_text(
+  client: Client,
+  room_id: String,
+  target_event_id: String,
+  new_body: String,
+) -> Promise(Result(String, Error)) {
+  let new_content =
+    json.object([
+      #("msgtype", json.string("m.text")),
+      #("body", json.string(new_body)),
+    ])
+  send_message(client, room_id, [
+    #("msgtype", json.string("m.text")),
+    #("body", json.string("* " <> new_body)),
+    #("m.new_content", new_content),
+    #(
+      "m.relates_to",
+      json.object([
+        #("rel_type", json.string("m.replace")),
+        #("event_id", json.string(target_event_id)),
+      ]),
+    ),
+  ])
+}
+
+// --- Relations & context -----------------------------------------------
+
+/// A page of events related to a target event (reactions, edits, thread
+/// replies). Paginate with the tokens, as for `messages`.
+pub type Relations {
+  Relations(
+    events: List(Event),
+    next_batch: Option(String),
+    prev_batch: Option(String),
+  )
+}
+
+/// Fetch events that relate to `event_id`. Pass `Some("m.annotation")` etc.
+/// to filter to one relation type, or `None` for all.
+pub fn relations(
+  client: Client,
+  room_id room_id: String,
+  event_id event_id: String,
+  rel_type rel_type: Option(String),
+  from from: Option(String),
+  limit limit: Int,
+) -> Promise(Result(Relations, Error)) {
+  let suffix = case rel_type {
+    Some(rel) -> "/" <> encode(rel)
+    None -> ""
+  }
+  let query = [
+    #("limit", int.to_string(limit)),
+    ..case from {
+      Some(token) -> [#("from", token)]
+      None -> []
+    }
+  ]
+  let decoder = {
+    use events <- decode.field("chunk", decode.list(event.decoder()))
+    use next <- decode.optional_field(
+      "next_batch",
+      None,
+      decode.optional(decode.string),
+    )
+    use prev <- decode.optional_field(
+      "prev_batch",
+      None,
+      decode.optional(decode.string),
+    )
+    decode.success(Relations(events:, next_batch: next, prev_batch: prev))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v1/rooms/"
+      <> encode(room_id)
+      <> "/relations/"
+      <> encode(event_id)
+      <> suffix,
+    query,
+    None,
+    decoder,
+  )
+}
+
+/// The events surrounding a single event, plus the room state at that point.
+pub type Context {
+  Context(
+    event: Option(Event),
+    before: List(Event),
+    after: List(Event),
+    state: List(Event),
+    start: Option(String),
+    end: Option(String),
+  )
+}
+
+/// Fetch the events before and after `event_id` (e.g. to jump to a search
+/// result or permalink and show surrounding context).
+pub fn context(
+  client: Client,
+  room_id room_id: String,
+  event_id event_id: String,
+  limit limit: Int,
+) -> Promise(Result(Context, Error)) {
+  let decoder = {
+    use event <- decode.optional_field(
+      "event",
+      None,
+      decode.optional(event.decoder()),
+    )
+    use before <- decode.optional_field(
+      "events_before",
+      [],
+      decode.list(event.decoder()),
+    )
+    use after <- decode.optional_field(
+      "events_after",
+      [],
+      decode.list(event.decoder()),
+    )
+    use state <- decode.optional_field(
+      "state",
+      [],
+      decode.list(event.decoder()),
+    )
+    use start <- decode.optional_field(
+      "start",
+      None,
+      decode.optional(decode.string),
+    )
+    use end <- decode.optional_field(
+      "end",
+      None,
+      decode.optional(decode.string),
+    )
+    decode.success(Context(event:, before:, after:, state:, start:, end:))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v3/rooms/"
+      <> encode(room_id)
+      <> "/context/"
+      <> encode(event_id),
+    [#("limit", int.to_string(limit))],
+    None,
+    decoder,
+  )
+}
+
+// --- Account data ------------------------------------------------------
+
+/// Read a global account-data event (e.g. `m.direct`, `m.push_rules`).
+pub fn account_data(
+  client: Client,
+  event_type: String,
+) -> Promise(Result(Dynamic, Error)) {
+  api.request(
+    client,
+    api.Get,
+    "/_matrix/client/v3/user/"
+      <> encode(client.user_id)
+      <> "/account_data/"
+      <> encode(event_type),
+    [],
+    None,
+  )
+}
+
+/// Write a global account-data event.
+pub fn set_account_data(
+  client: Client,
+  event_type: String,
+  content: Json,
+) -> Promise(Result(Nil, Error)) {
+  api.expect(
+    client,
+    api.Put,
+    "/_matrix/client/v3/user/"
+      <> encode(client.user_id)
+      <> "/account_data/"
+      <> encode(event_type),
+    [],
+    Some(content),
+    decode.success(Nil),
+  )
+}
+
+/// Read room-scoped account data (e.g. `m.fully_read`, `m.tag`).
+pub fn room_account_data(
+  client: Client,
+  room_id: String,
+  event_type: String,
+) -> Promise(Result(Dynamic, Error)) {
+  api.request(
+    client,
+    api.Get,
+    "/_matrix/client/v3/user/"
+      <> encode(client.user_id)
+      <> "/rooms/"
+      <> encode(room_id)
+      <> "/account_data/"
+      <> encode(event_type),
+    [],
+    None,
+  )
+}
+
+/// Write room-scoped account data.
+pub fn set_room_account_data(
+  client: Client,
+  room_id: String,
+  event_type: String,
+  content: Json,
+) -> Promise(Result(Nil, Error)) {
+  api.expect(
+    client,
+    api.Put,
+    "/_matrix/client/v3/user/"
+      <> encode(client.user_id)
+      <> "/rooms/"
+      <> encode(room_id)
+      <> "/account_data/"
+      <> encode(event_type),
+    [],
+    Some(content),
+    decode.success(Nil),
+  )
+}
+
+// --- Spaces / room directory -------------------------------------------
+
+/// One room in a space hierarchy.
+pub type HierarchyRoom {
+  HierarchyRoom(
+    room_id: String,
+    name: Option(String),
+    topic: Option(String),
+    canonical_alias: Option(String),
+    num_joined_members: Int,
+    room_type: Option(String),
+  )
+}
+
+pub type Hierarchy {
+  Hierarchy(rooms: List(HierarchyRoom), next_batch: Option(String))
+}
+
+/// Walk a space's child rooms (`GET /rooms/{roomId}/hierarchy`).
+pub fn hierarchy(
+  client: Client,
+  space_id space_id: String,
+  from from: Option(String),
+  limit limit: Int,
+) -> Promise(Result(Hierarchy, Error)) {
+  let query = [
+    #("limit", int.to_string(limit)),
+    ..case from {
+      Some(token) -> [#("from", token)]
+      None -> []
+    }
+  ]
+  let room_decoder = {
+    use room_id <- decode.field("room_id", decode.string)
+    use name <- decode.optional_field(
+      "name",
+      None,
+      decode.optional(decode.string),
+    )
+    use topic <- decode.optional_field(
+      "topic",
+      None,
+      decode.optional(decode.string),
+    )
+    use alias <- decode.optional_field(
+      "canonical_alias",
+      None,
+      decode.optional(decode.string),
+    )
+    use members <- decode.optional_field("num_joined_members", 0, decode.int)
+    use room_type <- decode.optional_field(
+      "room_type",
+      None,
+      decode.optional(decode.string),
+    )
+    decode.success(HierarchyRoom(
+      room_id:,
+      name:,
+      topic:,
+      canonical_alias: alias,
+      num_joined_members: members,
+      room_type:,
+    ))
+  }
+  let decoder = {
+    use rooms <- decode.field("rooms", decode.list(room_decoder))
+    use next <- decode.optional_field(
+      "next_batch",
+      None,
+      decode.optional(decode.string),
+    )
+    decode.success(Hierarchy(rooms:, next_batch: next))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v1/rooms/" <> encode(space_id) <> "/hierarchy",
+    query,
+    None,
+    decoder,
+  )
+}
+
+/// Resolve a room alias (`#room:server`) to its room ID and candidate
+/// servers.
+pub fn resolve_alias(
+  client: Client,
+  alias: String,
+) -> Promise(Result(#(String, List(String)), Error)) {
+  let decoder = {
+    use room_id <- decode.field("room_id", decode.string)
+    use servers <- decode.optional_field(
+      "servers",
+      [],
+      decode.list(decode.string),
+    )
+    decode.success(#(room_id, servers))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v3/directory/room/" <> encode(alias),
+    [],
+    None,
+    decoder,
+  )
+}
+
+// --- Membership extras -------------------------------------------------
+
+/// Knock on a room to request an invite (`POST /knock/{roomIdOrAlias}`).
+pub fn knock(
+  client: Client,
+  room_id_or_alias: String,
+  reason: Option(String),
+) -> Promise(Result(String, Error)) {
+  let body = case reason {
+    Some(reason) -> json.object([#("reason", json.string(reason))])
+    None -> json.object([])
+  }
+  api.expect(
+    client,
+    api.Post,
+    "/_matrix/client/v3/knock/" <> encode(room_id_or_alias),
+    [],
+    Some(body),
+    decode.at(["room_id"], decode.string),
+  )
+}
+
+/// Forget a room you have left, so it no longer appears for your account.
+pub fn forget(client: Client, room_id: String) -> Promise(Result(Nil, Error)) {
+  post_unit(
+    client,
+    "/_matrix/client/v3/rooms/" <> encode(room_id) <> "/forget",
+    json.object([]),
+  )
+}
+
+// --- Server & account discovery ----------------------------------------
+
+/// The login flows a homeserver supports, e.g. `["m.login.password"]`.
+pub fn login_flows(homeserver: String) -> Promise(Result(List(String), Error)) {
+  api.expect(
+    api.anonymous(homeserver),
+    api.Get,
+    "/_matrix/client/v3/login",
+    [],
+    None,
+    decode.at(
+      ["flows"],
+      decode.list(decode.at(["type"], decode.string)),
+    ),
+  )
+}
+
+/// The server's advertised capabilities (`GET /capabilities`), as raw JSON.
+pub fn capabilities(client: Client) -> Promise(Result(Dynamic, Error)) {
+  api.request(client, api.Get, "/_matrix/client/v3/capabilities", [], None)
+  |> map_field("capabilities")
+}
+
+/// Media repository limits (`GET /_matrix/client/v1/media/config`), as JSON.
+pub fn media_config(client: Client) -> Promise(Result(Dynamic, Error)) {
+  api.request(client, api.Get, "/_matrix/client/v1/media/config", [], None)
+}
+
+// --- Devices -----------------------------------------------------------
+
+pub type Device {
+  Device(
+    device_id: String,
+    display_name: Option(String),
+    last_seen_ip: Option(String),
+    last_seen_ts: Option(Int),
+  )
+}
+
+/// List the account's devices (`GET /devices`).
+pub fn devices(client: Client) -> Promise(Result(List(Device), Error)) {
+  let device_decoder = {
+    use device_id <- decode.field("device_id", decode.string)
+    use display_name <- decode.optional_field(
+      "display_name",
+      None,
+      decode.optional(decode.string),
+    )
+    use ip <- decode.optional_field(
+      "last_seen_ip",
+      None,
+      decode.optional(decode.string),
+    )
+    use ts <- decode.optional_field(
+      "last_seen_ts",
+      None,
+      decode.optional(decode.int),
+    )
+    decode.success(Device(device_id:, display_name:, last_seen_ip: ip, last_seen_ts: ts))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v3/devices",
+    [],
+    None,
+    decode.at(["devices"], decode.list(device_decoder)),
+  )
+}
+
+/// Delete devices (`POST /delete_devices`). Deleting usually requires
+/// User-Interactive Authentication: pass the `auth` dict on a second call
+/// after the first returns a 401 with a `session` (see `register_with_token`
+/// for the UIA pattern).
+pub fn delete_devices(
+  client: Client,
+  device_ids: List(String),
+  auth: Option(Json),
+) -> Promise(Result(Nil, Error)) {
+  let fields = [
+    #("devices", json.array(device_ids, json.string)),
+    ..case auth {
+      Some(auth) -> [#("auth", auth)]
+      None -> []
+    }
+  ]
+  post_unit(client, "/_matrix/client/v3/delete_devices", json.object(fields))
+}
+
+// --- Push notifications ------------------------------------------------
+
+/// The account's push rules (`GET /pushrules/`), as raw JSON.
+pub fn push_rules(client: Client) -> Promise(Result(Dynamic, Error)) {
+  api.request(client, api.Get, "/_matrix/client/v3/pushrules/", [], None)
+}
+
+/// Register or update a pusher (`POST /pushers/set`). `pusher` is the full
+/// pusher object (`app_id`, `pushkey`, `kind`, `data`, …).
+pub fn set_pusher(
+  client: Client,
+  pusher: Json,
+) -> Promise(Result(Nil, Error)) {
+  post_unit(client, "/_matrix/client/v3/pushers/set", pusher)
+}
+
 // --- Helpers -----------------------------------------------------------
+
+fn map_field(
+  result: Promise(Result(Dynamic, Error)),
+  field: String,
+) -> Promise(Result(Dynamic, Error)) {
+  use value <- promise.map_try(result)
+  decode.run(value, decode.at([field], decode.dynamic))
+  |> result.replace_error(error.Unexpected("missing field: " <> field))
+}
 
 /// Split an `mxc://server/media_id` URI into `#(server, media_id)`.
 fn parse_mxc(uri: String) -> Result(#(String, String), Nil) {
