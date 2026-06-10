@@ -54,6 +54,11 @@ The headline difference is architectural:
 | `sendToDevice` | `e2ee.send_to_device` |
 | device keys upload/query/claim | `e2ee.publish_keys`, `query_keys`, `claim_keys` |
 | Olm/Megolm encrypt + decrypt; `isEncrypted`/`attemptDecryption` | `crypto.*` (full Olm + Megolm engine) — see [README](README.md#end-to-end-encryption) |
+| full-text search (`search`) | `matrix.search` |
+| cross-signing (`bootstrapCrossSigning`, signature upload) | `crypto/cross_signing` + `e2ee.upload_cross_signing_keys`, `upload_signatures` |
+| SAS device verification (`requestDeviceVerification`, `VerifierEvent.ShowSas`) | `crypto/verification` (SAS emoji/decimal/MAC core) |
+| secret storage / recovery key (SSSS) | `crypto/secret_storage` |
+| key backup (`getKeyBackupInfo`, `createKeyBackupVersion`) | `crypto/key_backup` + `e2ee.create_backup_version`, `put_backup_key`, `get_backup_keys` |
 
 Event field accessors (`getId`, `getSender`, `getType`, `getContent`, …) map to the
 `matrix/event.Event` record fields and helpers (`event.text`, `event.message`,
@@ -75,23 +80,42 @@ same state yourself:
 | `getCanonicalAlias()`, `getJoinRule()`, `getType()`, `isSpaceRoom()` | read the corresponding state events from a `room.Room` |
 | `mxcUrlToHttp()` | `matrix.download` (returns bytes via authenticated media) |
 
+## Crypto trust infrastructure — what's covered
+
+The trust layer (the four subsystems above Olm/Megolm) is now implemented at the
+**cryptographic and protocol level**, each byte-compatible with libolm where it
+overlaps (`interop/interop.mjs`):
+
+- **Cross-signing** (`matrix/crypto/cross_signing`) — the master / self-signing /
+  user-signing key hierarchy, building the signed key objects and signatures, and
+  verifying a trust chain (device ← SSK ← MSK).
+- **SAS verification** (`matrix/crypto/verification`) — the Curve25519 SAS
+  derivation, the emoji and decimal codes, and the MACs (matches libolm's `SAS`).
+- **Secret storage / SSSS** (`matrix/crypto/secret_storage`) — AES-CTR + HMAC
+  secret encryption, the PBKDF2 passphrase derivation, and the base58 recovery key.
+- **Key backup** (`matrix/crypto/key_backup`) — the `m.megolm_backup.v1`
+  asymmetric encryption (matches libolm's `PkEncryption`/`PkDecryption`).
+
+What's left to the application on top of these primitives: driving the
+`m.key.verification.*` to-device **state machine** (this module gives you the
+crypto each step needs, not the message exchange), and the *policy* decisions
+(when to trust, when to prompt). The reactive `CryptoEvent.*` emitters are, as
+ever, replaced by inspecting `sync.Sync` batches.
+
 ## Out of scope (by design)
 
-The lean core deliberately stops short of these larger subsystems. They build *on
-top of* what's here rather than changing it:
+The lean core still deliberately stops short of these larger subsystems:
 
-- **Crypto trust infrastructure** — key backup, cross-signing, SAS/QR device
-  verification, secret storage (`CryptoApi.requestDeviceVerification`,
-  `getKeyBackupInfo`, `isKeyBackupTrusted`, `CryptoEvent.*`). The Olm/Megolm
-  message layer is fully implemented; the *trust* layer on top is not.
 - **VoIP / calls** — `matrixRTC`, `MatrixRTCSession*`, the call widget driver,
   and the `_unstable_*` delayed-event and `queueToDevice` APIs Cinny uses for
-  Element Call.
-- **Full-text search** — `search`, `searchUserDirectory`.
+  Element Call. This is a real-time media stack (WebRTC + an SFU client), not a
+  Client-Server concern.
+- **User directory search** — `searchUserDirectory` (message `search` *is* now
+  covered).
 - **Threads** as a first-class timeline concept (the underlying `m.thread`
   relation is reachable via `matrix.relations`).
-- **Pushers beyond `set_pusher`** — push rule *editing* (kinds/conditions
-  enabled/disabled) is left to the caller via `set_account_data` / raw requests.
+- **QR-code device verification** (`m.reciprocate.v1`) — only the SAS method is
+  implemented.
 
 Anything not wrapped can still be called directly through `matrix/api`
 (`api.request`, `api.expect`, `api.request_status`), which speaks any

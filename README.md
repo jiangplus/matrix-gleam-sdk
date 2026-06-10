@@ -37,16 +37,20 @@ For how this surface lines up with a real client's needs, see
 
 | Module                    | Contents |
 |---------------------------|----------|
-| `matrix`                  | The facade: sessions, rooms, sending, reactions/replies/edits, history, relations & context, account data, profiles, media, spaces, devices, push |
+| `matrix`                  | The facade: sessions, rooms, sending, reactions/replies/edits, history, relations & context, search, account data, profiles, media, spaces, devices, push |
 | `matrix/sync`             | `/sync` long-polling: `once` and the auto-retrying `stream` loop |
 | `matrix/room`             | Pure folding of state events into `Room` snapshots |
 | `matrix/event`            | The `Event` type, its decoder, and content helpers |
 | `matrix/api`              | `Client`, raw `request`/`expect` — call any endpoint the facade doesn't wrap |
 | `matrix/error`            | The single `Error` type |
 | `matrix/crypto`           | The E2EE engine: the `Vault` holding account + sessions, and all Matrix crypto JSON |
-| `matrix/e2ee`             | HTTP wiring for E2EE: key upload/query/claim, to-device, share-key, send-encrypted |
+| `matrix/e2ee`             | HTTP wiring for E2EE: keys, to-device, share-key, send-encrypted, cross-signing, key backup |
 | `matrix/crypto/olm`       | The Olm double ratchet (`m.olm.v1.curve25519-aes-sha2`) |
 | `matrix/crypto/megolm`    | The Megolm group ratchet (`m.megolm.v1.aes-sha2`) |
+| `matrix/crypto/cross_signing` | The master / self-signing / user-signing key hierarchy |
+| `matrix/crypto/verification`  | SAS device verification (emoji/decimal/MAC) |
+| `matrix/crypto/secret_storage`| Secret storage (SSSS): AES-CTR+HMAC, PBKDF2, recovery keys |
+| `matrix/crypto/key_backup`    | Server-side key backup (`m.megolm_backup.v1`) |
 | `matrix/crypto/primitives`| Crypto bindings + unpadded base64 + canonical JSON |
 
 ## An echo bot
@@ -143,7 +147,7 @@ libolm and decrypts with this SDK (and vice versa) for both ratchets:
 
 ```bash
 npm install @matrix-org/olm
-node interop/interop.mjs        # 11 checks against libolm, both directions
+node interop/interop.mjs        # 16 checks vs libolm: Olm, Megolm, SAS, key backup
 ```
 
 ### The flow
@@ -183,9 +187,15 @@ rejection built in). Persist the whole Vault between runs with
 
 Implemented: device identity & one-time keys (signed), Olm 1:1 sessions, Megolm
 room sessions, key sharing over to-device, room message encrypt/decrypt, replay
-protection, and full session persistence. **Not** implemented: cross-signing,
-SAS/QR device verification, key backup, and key requests for missing sessions —
-all of which build *on top of* this layer rather than changing it.
+protection, and full session persistence — plus the **trust infrastructure**:
+cross-signing (`crypto/cross_signing`), SAS device verification
+(`crypto/verification`), secret storage / SSSS (`crypto/secret_storage`), and
+server-side key backup (`crypto/key_backup`). The SAS derivation and the key-backup
+encryption are byte-checked against libolm.
+
+What's left to the application: driving the `m.key.verification.*` to-device state
+machine (the module supplies the crypto for each step), QR-code verification, and
+key *requests* for missing sessions. See [COVERAGE.md](COVERAGE.md) for the full map.
 
 > **Runtime note.** E2EE uses the synchronous primitives in `node:crypto`, so it
 > runs on Node, Bun, and Deno. The non-encrypted client (`matrix`, `matrix/sync`,
@@ -235,12 +245,15 @@ Its actual output:
 ```bash
 gleam test               # pure unit tests: ratchets, crypto, decoders, room folding
 gleam run -m smoke       # live connectivity check against matrix.org
-node interop/interop.mjs # cross-check Olm + Megolm against libolm
+node interop/interop.mjs # cross-check Olm, Megolm, SAS, key backup against libolm
 ```
 
 The test suite covers the primitives (ECDH/Ed25519/AES/HKDF round-trips, varint
 and canonical-JSON encoding), the Olm ratchet (handshake, bidirectional
 conversation, out-of-order delivery), the Megolm ratchet (including a reseed past
-the 2^8 boundary), and the full engine flow (signed device keys, room-key sharing
+the 2^8 boundary), the full engine flow (signed device keys, room-key sharing
 over Olm, an encrypted round-trip between two vaults, replay rejection, and a
-persistence round-trip).
+persistence round-trip), and the trust layer (cross-signing chain verification,
+SAS symmetry, SSSS and recovery-key round-trips, and key-backup of a real Megolm
+session). The interop script additionally checks the SAS codes/MAC and the
+key-backup encryption byte-for-byte against libolm.

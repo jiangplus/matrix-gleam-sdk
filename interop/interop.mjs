@@ -10,6 +10,8 @@ import Olm from "@matrix-org/olm";
 import { BitArray, Ok } from "../build/dev/javascript/prelude.mjs";
 import * as megolm from "../build/dev/javascript/matrix/matrix/crypto/megolm.mjs";
 import * as olm from "../build/dev/javascript/matrix/matrix/crypto/olm.mjs";
+import * as sas from "../build/dev/javascript/matrix/matrix/crypto/verification.mjs";
+import * as backup from "../build/dev/javascript/matrix/matrix/crypto/key_backup.mjs";
 
 const enc = (s) => new BitArray(new TextEncoder().encode(s));
 const dec = (ba) => new TextDecoder().decode(ba.rawBuffer.subarray(0, ba.byteSize));
@@ -118,6 +120,67 @@ await Olm.init();
   const got = aliceSession.decrypt(replyType, replyBody);
   check("olm libolm decrypts gleam reply", got === "hi alice, from gleam");
   aliceL.free();
+}
+
+// === SAS: Gleam derivation vs libolm's SAS =============================
+{
+  const emojiFromBytes = (b) => [
+    b[0] >> 2,
+    ((b[0] & 0x3) << 4) | (b[1] >> 4),
+    ((b[1] & 0xf) << 2) | (b[2] >> 6),
+    b[2] & 0x3f,
+    b[3] >> 2,
+    ((b[3] & 0x3) << 4) | (b[4] >> 4),
+    ((b[4] & 0xf) << 2) | (b[5] >> 6),
+  ];
+  const decimalFromBytes = (b) => [
+    ((b[0] << 5) | (b[1] >> 3)) + 1000,
+    (((b[1] & 0x7) << 10) | (b[2] << 2) | (b[3] >> 6)) + 1000,
+    (((b[3] & 0x3f) << 7) | (b[4] >> 1)) + 1000,
+  ];
+
+  const olmSas = new Olm.SAS();
+  const olmPub = olmSas.get_pubkey();
+  const gleamSas = sas.generate();
+  const gleamPub = sas.public_key(gleamSas);
+  olmSas.set_their_key(gleamPub);
+  const shared = unwrap(sas.shared_secret(gleamSas, olmPub));
+
+  const info = "MATRIX_KEY_VERIFICATION_SAS|interop|test|" + gleamPub;
+  const gleamEmoji = sas.emoji(shared, info).toArray();
+  const olmEmoji = emojiFromBytes(olmSas.generate_bytes(info, 6));
+  check("sas emoji matches libolm", JSON.stringify(gleamEmoji) === JSON.stringify(olmEmoji));
+
+  const gleamDec = sas.decimal(shared, info); // [a, b, c]
+  const olmDec = decimalFromBytes(olmSas.generate_bytes(info, 5));
+  check("sas decimal matches libolm", JSON.stringify(gleamDec) === JSON.stringify(olmDec));
+
+  const macInfo = "MATRIX_KEY_VERIFICATION_MAC@a:xA@b:xBtxned25519:A";
+  const gleamMac = sas.calculate_mac(shared, macInfo, "key-value-to-mac");
+  const olmMac = olmSas.calculate_mac_fixed_base64("key-value-to-mac", macInfo);
+  check("sas MAC matches libolm", gleamMac === olmMac);
+  olmSas.free();
+}
+
+// === Key backup: Gleam <-> libolm Pk encryption ========================
+{
+  // Gleam encrypts to a libolm PkDecryption's public key; libolm decrypts.
+  const pd = new Olm.PkDecryption();
+  const pdPub = pd.generate_key();
+  const data = unwrap(backup.encrypt(pdPub, enc("backed up by gleam")));
+  const got = pd.decrypt(data.ephemeral, data.mac, data.ciphertext);
+  check("key-backup gleam->libolm", got === "backed up by gleam");
+  pd.free();
+
+  // libolm encrypts to a Gleam backup key; Gleam decrypts.
+  const gleamBackup = backup.create();
+  const pe = new Olm.PkEncryption();
+  pe.set_recipient_key(backup.public_key(gleamBackup));
+  const e = pe.encrypt("backed up by libolm");
+  const sd = new backup.SessionData(e.ephemeral, e.ciphertext, e.mac);
+  const plain = dec(unwrap(backup.decrypt(gleamBackup, sd)));
+  check("key-backup libolm->gleam", plain === "backed up by libolm");
+  pe.free();
 }
 
 console.log(`\n${passed} interop checks passed against libolm ` + Olm.get_library_version().join("."));

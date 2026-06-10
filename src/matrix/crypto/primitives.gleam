@@ -7,6 +7,7 @@
 
 import gleam/bit_array
 import gleam/int
+import gleam/json as gjson
 import gleam/list
 import gleam/string
 
@@ -43,6 +44,30 @@ pub fn aes_cbc_decrypt(
   iv: BitArray,
   ciphertext: BitArray,
 ) -> Result(BitArray, Nil)
+
+// --- AES-256-CTR -------------------------------------------------------
+// CTR is its own inverse, so this both encrypts and decrypts.
+
+@external(javascript, "../../crypto_ffi.mjs", "aesCtr")
+pub fn aes_ctr(key: BitArray, iv: BitArray, data: BitArray) -> BitArray
+
+// --- PBKDF2 & base58 ---------------------------------------------------
+
+/// PBKDF2-HMAC-SHA512, used to derive a secret-storage key from a passphrase.
+@external(javascript, "../../crypto_ffi.mjs", "pbkdf2Sha512")
+pub fn pbkdf2_sha512(
+  passphrase: String,
+  salt: BitArray,
+  iterations: Int,
+  length: Int,
+) -> BitArray
+
+/// Base58 (Bitcoin alphabet), for the recovery-key representation.
+@external(javascript, "../../crypto_ffi.mjs", "base58Encode")
+pub fn base58_encode(data: BitArray) -> String
+
+@external(javascript, "../../crypto_ffi.mjs", "base58Decode")
+pub fn base58_decode(text: String) -> Result(BitArray, Nil)
 
 // --- Randomness --------------------------------------------------------
 
@@ -139,6 +164,20 @@ pub type Json {
   JsonString(String)
   JsonArray(List(Json))
   JsonObject(List(#(String, Json)))
+}
+
+/// Convert a canonical-JSON value into a `gleam/json` value for use as an
+/// HTTP request body.
+pub fn to_gleam_json(value: Json) -> gjson.Json {
+  case value {
+    JsonNull -> gjson.null()
+    JsonBool(b) -> gjson.bool(b)
+    JsonInt(i) -> gjson.int(i)
+    JsonString(s) -> gjson.string(s)
+    JsonArray(items) -> gjson.preprocessed_array(list.map(items, to_gleam_json))
+    JsonObject(entries) ->
+      gjson.object(list.map(entries, fn(e) { #(e.0, to_gleam_json(e.1)) }))
+  }
 }
 
 fn encode_string(s: String) -> String {

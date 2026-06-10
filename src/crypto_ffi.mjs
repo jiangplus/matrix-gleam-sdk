@@ -59,6 +59,62 @@ export function aesCbcDecrypt(key, iv, ciphertext) {
   }
 }
 
+// --- AES-256-CTR (used by secret storage; encrypt == decrypt) ----------
+
+export function aesCtr(key, iv, data) {
+  const cipher = crypto.createCipheriv("aes-256-ctr", bytes(key), bytes(iv));
+  return wrap(Buffer.concat([cipher.update(bytes(data)), cipher.final()]));
+}
+
+// --- PBKDF2-HMAC-SHA512 (secret-storage passphrase derivation) ---------
+
+export function pbkdf2Sha512(passphrase, salt, iterations, length) {
+  const derived = crypto.pbkdf2Sync(
+    Buffer.from(passphrase, "utf8"),
+    bytes(salt),
+    iterations,
+    length,
+    "sha512",
+  );
+  return wrap(derived);
+}
+
+// --- Base58 (Bitcoin alphabet; recovery-key representation) ------------
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+export function base58Encode(data) {
+  const input = bytes(data);
+  let value = 0n;
+  for (const b of input) value = value * 256n + BigInt(b);
+  let out = "";
+  while (value > 0n) {
+    const rem = value % 58n;
+    value = value / 58n;
+    out = B58[Number(rem)] + out;
+  }
+  // Preserve leading zero bytes as leading '1's.
+  for (let i = 0; i < input.length && input[i] === 0; i++) out = "1" + out;
+  return out;
+}
+
+// Returns Ok(BitArray) or Error(Nil) on an invalid character.
+export function base58Decode(text) {
+  let value = 0n;
+  for (const ch of text) {
+    const idx = B58.indexOf(ch);
+    if (idx < 0) return new GError(undefined);
+    value = value * 58n + BigInt(idx);
+  }
+  const out = [];
+  while (value > 0n) {
+    out.unshift(Number(value % 256n));
+    value = value / 256n;
+  }
+  for (let i = 0; i < text.length && text[i] === "1"; i++) out.unshift(0);
+  return new Ok(wrap(Uint8Array.from(out)));
+}
+
 // --- Randomness --------------------------------------------------------
 
 export function randomBytes(n) {

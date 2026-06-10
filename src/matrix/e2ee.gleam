@@ -8,6 +8,7 @@
 //// the Vault through, returning the updated Vault alongside any result.
 
 import gleam/dict.{type Dict}
+import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode.{type Decoder}
 import gleam/javascript/promise.{type Promise}
 import gleam/json.{type Json}
@@ -124,6 +125,128 @@ pub fn claim_keys(
         Error(_) -> Error(Nil)
       }
     }),
+  )
+}
+
+// --- Cross-signing -----------------------------------------------------
+
+/// Upload the public cross-signing keys via
+/// `POST /keys/device_signing/upload`. `payload` is built by
+/// `cross_signing.upload_payload`, which folds in the UIA `auth` dict — so on
+/// a 401 just rebuild the payload with `Some(auth)` and call again.
+pub fn upload_cross_signing_keys(
+  client: Client,
+  payload: Json,
+) -> Promise(Result(Nil, Error)) {
+  api.expect(
+    client,
+    api.Post,
+    "/_matrix/client/v3/keys/device_signing/upload",
+    [],
+    Some(payload),
+    decode.success(Nil),
+  )
+}
+
+/// Upload signatures (cross-signing a device or another user's master key)
+/// via `POST /keys/signatures/upload`. `signatures` is the
+/// `{ user_id: { key_id: signed_object } }` body.
+pub fn upload_signatures(
+  client: Client,
+  signatures: Json,
+) -> Promise(Result(Nil, Error)) {
+  api.expect(
+    client,
+    api.Post,
+    "/_matrix/client/v3/keys/signatures/upload",
+    [],
+    Some(signatures),
+    decode.success(Nil),
+  )
+}
+
+// --- Key backup --------------------------------------------------------
+
+/// Create a server-side key backup version (`POST /room_keys/version`).
+/// `auth_data` comes from `key_backup.auth_data`. Returns the version string.
+pub fn create_backup_version(
+  client: Client,
+  auth_data: Json,
+) -> Promise(Result(String, Error)) {
+  let body =
+    json.object([
+      #("algorithm", json.string("m.megolm_backup.v1.curve25519-aes-sha2")),
+      #("auth_data", auth_data),
+    ])
+  api.expect(
+    client,
+    api.Post,
+    "/_matrix/client/v3/room_keys/version",
+    [],
+    Some(body),
+    decode.at(["version"], decode.string),
+  )
+}
+
+/// The current backup version's algorithm and `auth_data`
+/// (`GET /room_keys/version`).
+pub fn get_backup_version(
+  client: Client,
+) -> Promise(Result(#(String, String), Error)) {
+  let decoder = {
+    use version <- decode.field("version", decode.string)
+    use public_key <- decode.field(
+      "auth_data",
+      decode.at(["public_key"], decode.string),
+    )
+    decode.success(#(version, public_key))
+  }
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v3/room_keys/version",
+    [],
+    None,
+    decoder,
+  )
+}
+
+/// Upload one encrypted session key to the backup
+/// (`PUT /room_keys/keys/{roomId}/{sessionId}?version=`). `data` comes from
+/// `key_backup.key_backup_data`.
+pub fn put_backup_key(
+  client: Client,
+  version: String,
+  room_id: String,
+  session_id: String,
+  data: Json,
+) -> Promise(Result(Nil, Error)) {
+  api.expect(
+    client,
+    api.Put,
+    "/_matrix/client/v3/room_keys/keys/"
+      <> api.encode(room_id)
+      <> "/"
+      <> api.encode(session_id),
+    [#("version", version)],
+    Some(data),
+    decode.success(Nil),
+  )
+}
+
+/// Fetch all backed-up keys (`GET /room_keys/keys?version=`), as raw JSON
+/// (a `{rooms: {roomId: {sessions: {sessionId: KeyBackupData}}}}` tree). The
+/// caller decrypts each `session_data` with `key_backup.decrypt`.
+pub fn get_backup_keys(
+  client: Client,
+  version: String,
+) -> Promise(Result(Dynamic, Error)) {
+  api.request(
+    client,
+    api.Get,
+    "/_matrix/client/v3/room_keys/keys",
+    [#("version", version)],
+    None,
   )
 }
 

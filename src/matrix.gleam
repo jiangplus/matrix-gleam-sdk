@@ -1302,6 +1302,120 @@ pub fn set_pusher(
   post_unit(client, "/_matrix/client/v3/pushers/set", pusher)
 }
 
+// --- Search ------------------------------------------------------------
+
+/// One hit from a full-text search: the matching event plus surrounding
+/// context, and its relevance rank.
+pub type SearchResult {
+  SearchResult(
+    rank: Float,
+    event: Event,
+    before: List(Event),
+    after: List(Event),
+  )
+}
+
+/// A page of search results.
+pub type Search {
+  Search(
+    count: Int,
+    results: List(SearchResult),
+    highlights: List(String),
+    next_batch: Option(String),
+  )
+}
+
+/// Full-text search of message content across the user's rooms
+/// (`POST /search`). `keys` defaults to `["content.body"]`; `order_by` is
+/// `"recent"` or `"rank"`. `context` controls how many events around each
+/// hit are returned. Paginate by passing `next_batch` as `from`.
+///
+/// Note: homeservers cannot search inside end-to-end-encrypted rooms (they
+/// only hold ciphertext); for those, search locally over synced events.
+pub fn search(
+  client: Client,
+  term term: String,
+  order_by order_by: String,
+  context context: Int,
+  from from: Option(String),
+) -> Promise(Result(Search, Error)) {
+  let query = case from {
+    Some(token) -> [#("next_batch", token)]
+    None -> []
+  }
+  let room_events =
+    json.object([
+      #("search_term", json.string(term)),
+      #("keys", json.array(["content.body"], json.string)),
+      #("order_by", json.string(order_by)),
+      #(
+        "event_context",
+        json.object([
+          #("before_limit", json.int(context)),
+          #("after_limit", json.int(context)),
+        ]),
+      ),
+    ])
+  let body =
+    json.object([
+      #(
+        "search_categories",
+        json.object([#("room_events", room_events)]),
+      ),
+    ])
+  api.expect(
+    client,
+    api.Post,
+    "/_matrix/client/v3/search",
+    query,
+    Some(body),
+    search_decoder(),
+  )
+}
+
+fn search_decoder() -> Decoder(Search) {
+  let context_decoder = {
+    use before <- decode.optional_field(
+      "events_before",
+      [],
+      decode.list(event.decoder()),
+    )
+    use after <- decode.optional_field(
+      "events_after",
+      [],
+      decode.list(event.decoder()),
+    )
+    decode.success(#(before, after))
+  }
+  let result_decoder = {
+    use rank <- decode.optional_field("rank", 0.0, decode.float)
+    use ev <- decode.field("result", event.decoder())
+    use ctx <- decode.optional_field("context", #([], []), context_decoder)
+    let #(before, after) = ctx
+    decode.success(SearchResult(rank:, event: ev, before:, after:))
+  }
+  let room_events = {
+    use count <- decode.optional_field("count", 0, decode.int)
+    use results <- decode.optional_field(
+      "results",
+      [],
+      decode.list(result_decoder),
+    )
+    use highlights <- decode.optional_field(
+      "highlights",
+      [],
+      decode.list(decode.string),
+    )
+    use next <- decode.optional_field(
+      "next_batch",
+      None,
+      decode.optional(decode.string),
+    )
+    decode.success(Search(count:, results:, highlights:, next_batch: next))
+  }
+  decode.at(["search_categories", "room_events"], room_events)
+}
+
 // --- Helpers -----------------------------------------------------------
 
 fn map_field(
