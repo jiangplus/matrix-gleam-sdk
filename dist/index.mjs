@@ -2414,6 +2414,12 @@ var trim_start_regex = /* @__PURE__ */ new RegExp(
   `^[${unicode_whitespaces}]*`
 );
 var trim_end_regex = /* @__PURE__ */ new RegExp(`[${unicode_whitespaces}]*$`);
+function trim_start(string4) {
+  return string4.replace(trim_start_regex, "");
+}
+function trim_end(string4) {
+  return string4.replace(trim_end_regex, "");
+}
 function bit_array_from_string(string4) {
   return toBitArray([stringBits(string4)]);
 }
@@ -2901,6 +2907,11 @@ function join(strings, separator) {
     return join_loop(rest, separator, first$1);
   }
 }
+function trim(string4) {
+  let _pipe = string4;
+  let _pipe$1 = trim_start(_pipe);
+  return trim_end(_pipe$1);
+}
 function do_to_utf_codepoints(string4) {
   let _pipe = string4;
   let _pipe$1 = string_to_codepoint_integer_list(_pipe);
@@ -3182,6 +3193,7 @@ var MatrixError = class extends Error {
 // build/dev/javascript/matrix/matrix.mjs
 var matrix_exports = {};
 __export(matrix_exports, {
+  Backward: () => Backward,
   Context: () => Context,
   Context$Context: () => Context$Context,
   Context$Context$0: () => Context$Context$0,
@@ -3208,6 +3220,11 @@ __export(matrix_exports, {
   Device$Device$last_seen_ip: () => Device$Device$last_seen_ip,
   Device$Device$last_seen_ts: () => Device$Device$last_seen_ts,
   Device$isDevice: () => Device$isDevice,
+  Direction$Backward: () => Direction$Backward,
+  Direction$Forward: () => Direction$Forward,
+  Direction$isBackward: () => Direction$isBackward,
+  Direction$isForward: () => Direction$isForward,
+  Forward: () => Forward,
   Hierarchy: () => Hierarchy,
   Hierarchy$Hierarchy: () => Hierarchy$Hierarchy,
   Hierarchy$Hierarchy$0: () => Hierarchy$Hierarchy$0,
@@ -3597,6 +3614,14 @@ function error_from_body(status, text) {
     return new Server(status, "M_UNKNOWN", text);
   }
 }
+function empty_to_object(text) {
+  let $ = trim(text);
+  if ($ === "") {
+    return "{}";
+  } else {
+    return text;
+  }
+}
 function method_name(method2) {
   if (method2 instanceof Get) {
     return "GET";
@@ -3632,7 +3657,7 @@ function request(client, method2, path, query, body) {
         let status = outcome[0][0];
         if (status >= 200 && status < 300) {
           let text = outcome[0][1];
-          let _pipe = parse(text, dynamic);
+          let _pipe = parse(empty_to_object(text), dynamic);
           return replace_error(
             _pipe,
             new Unexpected("Response is not valid JSON")
@@ -3665,7 +3690,7 @@ function request_status(client, method2, path, query, body) {
       if (outcome instanceof Ok) {
         let status = outcome[0][0];
         let text = outcome[0][1];
-        let _pipe = parse(text, dynamic);
+        let _pipe = parse(empty_to_object(text), dynamic);
         let _pipe$1 = map4(_pipe, (body2) => {
           return [status, body2];
         });
@@ -3834,6 +3859,14 @@ var Messages$Messages$events = (value) => value.events;
 var Messages$Messages$0 = (value) => value.events;
 var Messages$Messages$next = (value) => value.next;
 var Messages$Messages$1 = (value) => value.next;
+var Backward = class extends CustomType {
+};
+var Direction$Backward = () => new Backward();
+var Direction$isBackward = (value) => value instanceof Backward;
+var Forward = class extends CustomType {
+};
+var Direction$Forward = () => new Forward();
+var Direction$isForward = (value) => value instanceof Forward;
 var Profile = class extends CustomType {
   constructor(display_name, avatar) {
     super();
@@ -4423,9 +4456,16 @@ function joined_rooms(client) {
     at(toList(["joined_rooms"]), list2(string2))
   );
 }
-function messages(client, room_id, from2, limit) {
+function messages(client, room_id, direction, from2, limit) {
+  let _block;
+  if (direction instanceof Backward) {
+    _block = "b";
+  } else {
+    _block = "f";
+  }
+  let dir = _block;
   let query = prepend(
-    ["dir", "b"],
+    ["dir", dir],
     prepend(
       ["limit", to_string(limit)],
       (() => {
@@ -5866,8 +5906,12 @@ __export(megolm_exports, {
   Inbound$Inbound$0: () => Inbound$Inbound$02,
   Inbound$Inbound$1: () => Inbound$Inbound$12,
   Inbound$Inbound$2: () => Inbound$Inbound$22,
-  Inbound$Inbound$counter: () => Inbound$Inbound$counter,
-  Inbound$Inbound$ratchet: () => Inbound$Inbound$ratchet,
+  Inbound$Inbound$3: () => Inbound$Inbound$3,
+  Inbound$Inbound$4: () => Inbound$Inbound$4,
+  Inbound$Inbound$current: () => Inbound$Inbound$current,
+  Inbound$Inbound$current_counter: () => Inbound$Inbound$current_counter,
+  Inbound$Inbound$initial: () => Inbound$Inbound$initial,
+  Inbound$Inbound$initial_counter: () => Inbound$Inbound$initial_counter,
   Inbound$Inbound$signing_public: () => Inbound$Inbound$signing_public,
   Inbound$isInbound: () => Inbound$isInbound2,
   Outbound: () => Outbound,
@@ -7927,21 +7971,27 @@ var Outbound$Outbound$1 = (value) => value.ratchet;
 var Outbound$Outbound$counter = (value) => value.counter;
 var Outbound$Outbound$2 = (value) => value.counter;
 var Inbound2 = class extends CustomType {
-  constructor(signing_public, ratchet, counter2) {
+  constructor(signing_public, initial, initial_counter, current, current_counter) {
     super();
     this.signing_public = signing_public;
-    this.ratchet = ratchet;
-    this.counter = counter2;
+    this.initial = initial;
+    this.initial_counter = initial_counter;
+    this.current = current;
+    this.current_counter = current_counter;
   }
 };
-var Inbound$Inbound2 = (signing_public, ratchet, counter2) => new Inbound2(signing_public, ratchet, counter2);
+var Inbound$Inbound2 = (signing_public, initial, initial_counter, current, current_counter) => new Inbound2(signing_public, initial, initial_counter, current, current_counter);
 var Inbound$isInbound2 = (value) => value instanceof Inbound2;
 var Inbound$Inbound$signing_public = (value) => value.signing_public;
 var Inbound$Inbound$02 = (value) => value.signing_public;
-var Inbound$Inbound$ratchet = (value) => value.ratchet;
-var Inbound$Inbound$12 = (value) => value.ratchet;
-var Inbound$Inbound$counter = (value) => value.counter;
-var Inbound$Inbound$22 = (value) => value.counter;
+var Inbound$Inbound$initial = (value) => value.initial;
+var Inbound$Inbound$12 = (value) => value.initial;
+var Inbound$Inbound$initial_counter = (value) => value.initial_counter;
+var Inbound$Inbound$22 = (value) => value.initial_counter;
+var Inbound$Inbound$current = (value) => value.current;
+var Inbound$Inbound$3 = (value) => value.current;
+var Inbound$Inbound$current_counter = (value) => value.current_counter;
+var Inbound$Inbound$4 = (value) => value.current_counter;
 var tag_ciphertext2 = 18;
 var tag_message_index = 8;
 var keys_info = /* @__PURE__ */ toBitArray([stringBits("MEGOLM_KEYS")]);
@@ -8036,15 +8086,15 @@ function truncate_mac2(mac) {
       "let_assert",
       FILEPATH2,
       "matrix/crypto/megolm",
-      340,
+      369,
       "truncate_mac",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 10577,
-        end: 10626,
-        pattern_start: 10588,
-        pattern_end: 10597
+        start: 11932,
+        end: 11981,
+        pattern_start: 11943,
+        pattern_end: 11952
       }
     );
   }
@@ -8065,15 +8115,15 @@ function message_keys(ratchet) {
       "let_assert",
       FILEPATH2,
       "matrix/crypto/megolm",
-      335,
+      364,
       "message_keys",
       "Pattern match failed, no pattern matched the value.",
       {
         value: okm,
-        start: 10430,
-        end: 10499,
-        pattern_start: 10441,
-        pattern_end: 10493
+        start: 11785,
+        end: 11854,
+        pattern_start: 11796,
+        pattern_end: 11848
       }
     );
   }
@@ -8106,6 +8156,9 @@ function encrypt2(session, plaintext) {
     encode_base64(message)
   ];
 }
+function new_inbound(public$, ratchet, counter2) {
+  return new Inbound2(public$, ratchet, counter2, ratchet, counter2);
+}
 function import_inbound(session_key) {
   return try$(
     decode_base64(session_key),
@@ -8130,7 +8183,7 @@ function import_inbound(session_key) {
         let $ = ed25519Verify(public$, body, signature);
         if ($) {
           return new Ok(
-            new Inbound2(public$, new Ratchet(r0, r1, r2, r3), counter2)
+            new_inbound(public$, new Ratchet(r0, r1, r2, r3), counter2)
           );
         } else {
           return new Error2(void 0);
@@ -8145,17 +8198,17 @@ function inbound_id(session) {
   return encode_base64(session.signing_public);
 }
 function inbound_first_index(session) {
-  return session.counter;
+  return session.initial_counter;
 }
 function export_inbound(session) {
   return encode_base64(
     toBitArray([
       1,
-      sizedInt(session.counter, 32, true),
-      session.ratchet.r0,
-      session.ratchet.r1,
-      session.ratchet.r2,
-      session.ratchet.r3,
+      sizedInt(session.initial_counter, 32, true),
+      session.initial.r0,
+      session.initial.r1,
+      session.initial.r2,
+      session.initial.r3,
       session.signing_public
     ])
   );
@@ -8172,7 +8225,7 @@ function import_exported(exported) {
         let r3 = bitArraySlice(raw2, 808, 1064);
         let public$ = bitArraySlice(raw2, 1064, 1320);
         return new Ok(
-          new Inbound2(public$, new Ratchet(r0, r1, r2, r3), counter2)
+          new_inbound(public$, new Ratchet(r0, r1, r2, r3), counter2)
         );
       } else {
         return new Error2(void 0);
@@ -8288,20 +8341,36 @@ function decrypt2(session, body) {
                                           let index4 = _use0[0];
                                           let ciphertext = _use0[1];
                                           return bool_guard(
-                                            index4 >= session.counter,
+                                            index4 >= session.initial_counter,
                                             () => {
+                                              let from_cache = index4 >= session.current_counter;
+                                              let _block;
+                                              if (from_cache) {
+                                                _block = [
+                                                  session.current,
+                                                  session.current_counter
+                                                ];
+                                              } else {
+                                                _block = [
+                                                  session.initial,
+                                                  session.initial_counter
+                                                ];
+                                              }
+                                              let $ = _block;
+                                              let base = $[0];
+                                              let base_counter = $[1];
                                               return bool_guard(
-                                                index4 - session.counter <= max_advance,
+                                                index4 - base_counter <= max_advance,
                                                 () => {
                                                   let ratchet = advance_to2(
-                                                    session.ratchet,
-                                                    session.counter,
+                                                    base,
+                                                    base_counter,
                                                     index4
                                                   );
-                                                  let $ = message_keys(ratchet);
-                                                  let aes_key = $[0];
-                                                  let hmac_key = $[1];
-                                                  let iv = $[2];
+                                                  let $1 = message_keys(ratchet);
+                                                  let aes_key = $1[0];
+                                                  let hmac_key = $1[1];
+                                                  let iv = $1[2];
                                                   return bool_guard(
                                                     isEqual(
                                                       truncate_mac2(
@@ -8320,8 +8389,25 @@ function decrypt2(session, body) {
                                                           ciphertext
                                                         ),
                                                         (plaintext) => {
+                                                          let _block$1;
+                                                          if (from_cache) {
+                                                            _block$1 = new Inbound2(
+                                                              session.signing_public,
+                                                              session.initial,
+                                                              session.initial_counter,
+                                                              ratchet,
+                                                              index4
+                                                            );
+                                                          } else {
+                                                            _block$1 = session;
+                                                          }
+                                                          let session$1 = _block$1;
                                                           return new Ok(
-                                                            [index4, plaintext]
+                                                            [
+                                                              session$1,
+                                                              index4,
+                                                              plaintext
+                                                            ]
                                                           );
                                                         }
                                                       );
@@ -9183,24 +9269,38 @@ function decrypt_room_event(vault, room_id, content) {
           return try$(
             decrypt2(inbound, encrypted.ciphertext),
             (_use0) => {
-              let index4 = _use0[0];
-              let plaintext = _use0[1];
+              let inbound$1 = _use0[0];
+              let index4 = _use0[1];
+              let plaintext = _use0[2];
+              let vault$1 = new Vault(
+                vault.user_id,
+                vault.device_id,
+                vault.account,
+                vault.olm_sessions,
+                insert(
+                  vault.inbound_group,
+                  encrypted.session_id,
+                  inbound$1
+                ),
+                vault.outbound_group,
+                vault.seen
+              );
               let _block;
-              let _pipe = get(vault.seen, encrypted.session_id);
+              let _pipe = get(vault$1.seen, encrypted.session_id);
               _block = unwrap(_pipe, new$());
               let seen = _block;
               return check(
                 !contains2(seen, index4),
                 () => {
-                  let vault$1 = new Vault(
-                    vault.user_id,
-                    vault.device_id,
-                    vault.account,
-                    vault.olm_sessions,
-                    vault.inbound_group,
-                    vault.outbound_group,
+                  let vault$2 = new Vault(
+                    vault$1.user_id,
+                    vault$1.device_id,
+                    vault$1.account,
+                    vault$1.olm_sessions,
+                    vault$1.inbound_group,
+                    vault$1.outbound_group,
                     insert(
-                      vault.seen,
+                      vault$1.seen,
                       encrypted.session_id,
                       insert2(seen, index4)
                     )
@@ -9211,7 +9311,7 @@ function decrypt_room_event(vault, room_id, content) {
                       return check(
                         decrypted.room_id === room_id,
                         () => {
-                          return new Ok([vault$1, decrypted]);
+                          return new Ok([vault$2, decrypted]);
                         }
                       );
                     }
@@ -11237,8 +11337,9 @@ var MatrixClient = class _MatrixClient {
     );
   }
   messages(roomId, opts = {}) {
+    const dir = opts.direction === "forward" ? new matrix_exports.Forward() : new matrix_exports.Backward();
     return call(
-      matrix_exports.messages(this.gleam, roomId, optionOf(opts.from), opts.limit ?? 20),
+      matrix_exports.messages(this.gleam, roomId, dir, optionOf(opts.from), opts.limit ?? 20),
       (m) => ({ events: arrayOf(m.events, event), next: opt(m.next) })
     );
   }

@@ -371,10 +371,14 @@ export class MatrixClient {
 
   messages(
     roomId: string,
-    opts: { from?: string; limit?: number } = {},
+    opts: { direction?: "backward" | "forward"; from?: string; limit?: number } = {},
   ): Promise<MessagesPage> {
+    const dir =
+      opts.direction === "forward"
+        ? new facade.Forward()
+        : new facade.Backward();
     return call(
-      facade.messages(this.gleam, roomId, optionOf(opts.from), opts.limit ?? 20),
+      facade.messages(this.gleam, roomId, dir, optionOf(opts.from), opts.limit ?? 20),
       (m) => ({ events: arrayOf(m.events, event), next: opt(m.next) }),
     );
   }

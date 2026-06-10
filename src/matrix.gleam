@@ -437,17 +437,30 @@ pub type Messages {
   )
 }
 
-/// Paginate backwards through a room's history. Pass `None` as `from` to
-/// start from the current end of the timeline, or a `prev_batch` token
-/// from a sync timeline to fill a gap.
+/// Which way to page through a room's timeline.
+pub type Direction {
+  /// Older events first (the usual "scroll up" / load-history direction).
+  Backward
+  /// Newer events (page forward from a known point toward the present).
+  Forward
+}
+
+/// Paginate a room's timeline. For `Backward`, pass `None` as `from` to start
+/// from the current end of the timeline, or a `prev_batch` token from a sync
+/// timeline to fill a gap; continue with the returned `next`.
 pub fn messages(
   client: Client,
   room_id: String,
+  direction direction: Direction,
   from from: Option(String),
   limit limit: Int,
 ) -> Promise(Result(Messages, Error)) {
+  let dir = case direction {
+    Backward -> "b"
+    Forward -> "f"
+  }
   let query = [
-    #("dir", "b"),
+    #("dir", dir),
     #("limit", int.to_string(limit)),
     ..case from {
       Some(token) -> [#("from", token)]

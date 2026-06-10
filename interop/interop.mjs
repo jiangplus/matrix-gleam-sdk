@@ -38,8 +38,8 @@ await Olm.init();
   const c1 = ogs.encrypt("from libolm 1");
 
   const inbound = unwrap(megolm.import_inbound(sessionKey));
-  const [i0, p0] = unwrap(megolm.decrypt(inbound, c0));
-  const [i1, p1] = unwrap(megolm.decrypt(inbound, c1));
+  const [, i0, p0] = unwrap(megolm.decrypt(inbound, c0));
+  const [, i1, p1] = unwrap(megolm.decrypt(inbound, c1));
   check("megolm libolm->gleam msg0", i0 === 0 && dec(p0) === "from libolm 0");
   check("megolm libolm->gleam msg1", i1 === 1 && dec(p1) === "from libolm 1");
   check(

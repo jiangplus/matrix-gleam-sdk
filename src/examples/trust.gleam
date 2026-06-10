@@ -283,7 +283,7 @@ fn restore_and_decrypt(
         Error(_) -> io.println("   ✗ restored key was malformed")
         Ok(session) ->
           case megolm.decrypt(session, encrypted_message) {
-            Ok(#(_index, plain)) ->
+            Ok(#(_session, _index, plain)) ->
               io.println(
                 "   ✓ restored the session and decrypted: \""
                 <> bits_to_string(plain)

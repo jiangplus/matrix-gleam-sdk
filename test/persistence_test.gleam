@@ -96,7 +96,7 @@ pub fn megolm_outbound_pickle_test() {
   // The reloaded outbound continues encrypting where it left off.
   let #(_, body) = megolm.encrypt(restored, <<"continued":utf8>>)
   let assert Ok(inbound) = megolm.import_inbound(megolm.outbound_session_key(out))
-  let assert Ok(#(index, _)) = megolm.decrypt(inbound, body)
+  let assert Ok(#(_, index, _)) = megolm.decrypt(inbound, body)
   assert index == 1
 }
 

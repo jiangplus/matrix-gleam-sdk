@@ -137,6 +137,7 @@ fn flow(config: Config) -> Promise(Result(Nil, Error)) {
   use page <- promise.try_await(matrix.messages(
     alice,
     room,
+    direction: matrix.Backward,
     from: None,
     limit: 20,
   ))

@@ -73,10 +73,19 @@ pub fn request(
   ))
   case outcome {
     Ok(#(status, text)) if status >= 200 && status < 300 ->
-      json.parse(text, decode.dynamic)
+      json.parse(empty_to_object(text), decode.dynamic)
       |> result.replace_error(error.Unexpected("Response is not valid JSON"))
     Ok(#(status, text)) -> Error(error_from_body(status, text))
     Error(message) -> Error(error.Network(message))
+  }
+}
+
+/// Some endpoints answer 2xx with an empty body; treat it as `{}` so the
+/// JSON decoders (which expect at least an object) succeed.
+fn empty_to_object(text: String) -> String {
+  case string.trim(text) {
+    "" -> "{}"
+    _ -> text
   }
 }
 
@@ -104,7 +113,7 @@ pub fn request_status(
   ))
   case outcome {
     Ok(#(status, text)) ->
-      json.parse(text, decode.dynamic)
+      json.parse(empty_to_object(text), decode.dynamic)
       |> result.map(fn(body) { #(status, body) })
       |> result.replace_error(error.Unexpected("Response is not valid JSON"))
     Error(message) -> Error(error.Network(message))

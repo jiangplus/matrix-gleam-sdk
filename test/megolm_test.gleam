@@ -12,9 +12,9 @@ pub fn outbound_inbound_roundtrip_test() {
   let #(out, m1) = megolm.encrypt(out, <<"message one":utf8>>)
   let #(_out, m2) = megolm.encrypt(out, <<"message two":utf8>>)
 
-  let assert Ok(#(0, p0)) = megolm.decrypt(inbound, m0)
-  let assert Ok(#(1, p1)) = megolm.decrypt(inbound, m1)
-  let assert Ok(#(2, p2)) = megolm.decrypt(inbound, m2)
+  let assert Ok(#(_, 0, p0)) = megolm.decrypt(inbound, m0)
+  let assert Ok(#(_, 1, p1)) = megolm.decrypt(inbound, m1)
+  let assert Ok(#(_, 2, p2)) = megolm.decrypt(inbound, m2)
   assert p0 == <<"message zero":utf8>>
   assert p1 == <<"message one":utf8>>
   assert p2 == <<"message two":utf8>>
@@ -26,10 +26,27 @@ pub fn decrypt_is_order_independent_test() {
   let #(out, m0) = megolm.encrypt(out, <<"a":utf8>>)
   let #(_out, m1) = megolm.encrypt(out, <<"b":utf8>>)
   // History can be decrypted repeatedly and in any order.
-  let assert Ok(#(1, _)) = megolm.decrypt(inbound, m1)
-  let assert Ok(#(0, _)) = megolm.decrypt(inbound, m0)
-  let assert Ok(#(1, again)) = megolm.decrypt(inbound, m1)
+  let assert Ok(#(_, 1, _)) = megolm.decrypt(inbound, m1)
+  let assert Ok(#(_, 0, _)) = megolm.decrypt(inbound, m0)
+  let assert Ok(#(_, 1, again)) = megolm.decrypt(inbound, m1)
   assert again == <<"b":utf8>>
+}
+
+pub fn inbound_cache_advances_then_rewinds_test() {
+  // Threading the returned session advances the cache (in-order reading is
+  // cheap), and an earlier index still re-winds from the earliest ratchet.
+  let out = megolm.create_outbound()
+  let assert Ok(inbound) = megolm.import_inbound(megolm.outbound_session_key(out))
+  let #(out, m0) = megolm.encrypt(out, <<"zero":utf8>>)
+  let #(out, m1) = megolm.encrypt(out, <<"one":utf8>>)
+  let #(_out, m2) = megolm.encrypt(out, <<"two":utf8>>)
+
+  let assert Ok(#(inbound, 0, _)) = megolm.decrypt(inbound, m0)
+  let assert Ok(#(inbound, 1, _)) = megolm.decrypt(inbound, m1)
+  let assert Ok(#(inbound, 2, _)) = megolm.decrypt(inbound, m2)
+  // The cache is now at index 2; re-reading message 0 re-winds and succeeds.
+  let assert Ok(#(_inbound, 0, plain)) = megolm.decrypt(inbound, m0)
+  assert plain == <<"zero":utf8>>
 }
 
 pub fn tampered_message_rejected_test() {
@@ -43,7 +60,7 @@ pub fn tampered_message_rejected_test() {
   let #(_other, om) = megolm.encrypt(other, <<"secret":utf8>>)
   assert megolm.decrypt(inbound, om) == Error(Nil)
   // But the matching inbound session decrypts it.
-  let assert Ok(#(0, _)) = megolm.decrypt(other_inbound, om)
+  let assert Ok(#(_, 0, _)) = megolm.decrypt(other_inbound, om)
 }
 
 pub fn forged_signature_rejected_test() {
@@ -61,7 +78,7 @@ pub fn export_roundtrip_test() {
   let exported = megolm.export_inbound(inbound)
   let assert Ok(reimported) = megolm.import_exported(exported)
   assert megolm.inbound_id(reimported) == megolm.inbound_id(inbound)
-  let assert Ok(#(0, text)) = megolm.decrypt(reimported, m0)
+  let assert Ok(#(_, 0, text)) = megolm.decrypt(reimported, m0)
   assert text == <<"keep me":utf8>>
 }
 
@@ -72,7 +89,7 @@ pub fn many_messages_ratchet_test() {
   let assert Ok(inbound) = megolm.import_inbound(megolm.outbound_session_key(out))
   let #(final_out, last) = encrypt_n(out, 300)
   assert megolm.outbound_message_index(final_out) == 300
-  let assert Ok(#(299, text)) = megolm.decrypt(inbound, last)
+  let assert Ok(#(_, 299, text)) = megolm.decrypt(inbound, last)
   assert text == <<"m299":utf8>>
 }
 

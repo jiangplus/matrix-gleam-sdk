@@ -203,7 +203,7 @@ pub fn key_backup_of_real_megolm_session_test() {
   let assert Ok(restored_bytes) = key_backup.decrypt(backup, data)
   let assert Ok(restored_text) = bit_array.to_string(restored_bytes)
   let assert Ok(restored_session) = megolm.import_exported(restored_text)
-  let assert Ok(#(0, plain)) = megolm.decrypt(restored_session, body)
+  let assert Ok(#(_, 0, plain)) = megolm.decrypt(restored_session, body)
   assert plain == <<"backed-up secret":utf8>>
 }
 

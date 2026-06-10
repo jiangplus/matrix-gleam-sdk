@@ -106,8 +106,29 @@ pub fn encrypt(session: Outbound, plaintext: BitArray) -> #(Outbound, String) {
 
 // --- Inbound (a recipient's view of someone's session) -----------------
 
+/// A recipient's view of a sender's session. We keep two ratchet positions,
+/// as libolm does: `initial` (the earliest known, never wound forward — for
+/// re-reading history and exporting) and `current` (a cache advanced as we
+/// decrypt, so in-order reading is O(1) per message instead of re-winding
+/// from the start every time).
 pub type Inbound {
-  Inbound(signing_public: BitArray, ratchet: Ratchet, counter: Int)
+  Inbound(
+    signing_public: BitArray,
+    initial: Ratchet,
+    initial_counter: Int,
+    current: Ratchet,
+    current_counter: Int,
+  )
+}
+
+fn new_inbound(public: BitArray, ratchet: Ratchet, counter: Int) -> Inbound {
+  Inbound(
+    signing_public: public,
+    initial: ratchet,
+    initial_counter: counter,
+    current: ratchet,
+    current_counter: counter,
+  )
 }
 
 /// Build an inbound session from a received `session_key` (sharing format).
@@ -135,12 +156,7 @@ pub fn import_inbound(session_key: String) -> Result(Inbound, Nil) {
         public:bits,
       >>
       case p.ed25519_verify(public, body, signature) {
-        True ->
-          Ok(Inbound(
-            signing_public: public,
-            ratchet: Ratchet(r0, r1, r2, r3),
-            counter:,
-          ))
+        True -> Ok(new_inbound(public, Ratchet(r0, r1, r2, r3), counter))
         False -> Error(Nil)
       }
     }
@@ -155,19 +171,20 @@ pub fn inbound_id(session: Inbound) -> String {
 
 /// The first message index this inbound session can decrypt.
 pub fn inbound_first_index(session: Inbound) -> Int {
-  session.counter
+  session.initial_counter
 }
 
-/// Export the session at its current ratchet position (export format, no
-/// signature) for persistence or forwarding. Unpadded base64.
+/// Export the session at its *earliest* ratchet position (export format, no
+/// signature) for persistence or forwarding — keeping the earliest position
+/// preserves the ability to decrypt history. Unpadded base64.
 pub fn export_inbound(session: Inbound) -> String {
   p.encode_base64(<<
     0x01,
-    session.counter:size(32),
-    session.ratchet.r0:bits,
-    session.ratchet.r1:bits,
-    session.ratchet.r2:bits,
-    session.ratchet.r3:bits,
+    session.initial_counter:size(32),
+    session.initial.r0:bits,
+    session.initial.r1:bits,
+    session.initial.r2:bits,
+    session.initial.r3:bits,
     session.signing_public:bits,
   >>)
 }
@@ -184,26 +201,24 @@ pub fn import_exported(exported: String) -> Result(Inbound, Nil) {
       r2:bytes-32,
       r3:bytes-32,
       public:bytes-32,
-    >> ->
-      Ok(Inbound(
-        signing_public: public,
-        ratchet: Ratchet(r0, r1, r2, r3),
-        counter:,
-      ))
+    >> -> Ok(new_inbound(public, Ratchet(r0, r1, r2, r3), counter))
     _ -> Error(Nil)
   }
 }
 
-/// Decrypt a Megolm message. Returns the ratchet index and the plaintext.
-/// The session is not mutated, so history can be decrypted repeatedly; the
-/// caller is responsible for rejecting indices it has already seen (replay
-/// protection). Fails if the message predates this session's earliest
-/// ratchet, if the Ed25519 signature is invalid, or if the MAC/padding is
-/// wrong.
+/// Decrypt a Megolm message. Returns the (possibly cache-advanced) session,
+/// the ratchet index, and the plaintext. History can be decrypted repeatedly;
+/// the caller rejects indices it has already seen (replay protection). Fails
+/// if the message predates the session's earliest ratchet, if the Ed25519
+/// signature is invalid, or if the MAC/padding is wrong.
+///
+/// Reading a room in order is O(1) per message: when the index is at or ahead
+/// of the cached position the ratchet advances from the cache; only an
+/// out-of-order (earlier) message re-winds from the earliest ratchet.
 pub fn decrypt(
   session: Inbound,
   body: String,
-) -> Result(#(Int, BitArray), Nil) {
+) -> Result(#(Inbound, Int, BitArray), Nil) {
   use message <- result.try(p.decode_base64(body))
   let total = bit_array.byte_size(message)
   use <- bool_guard(total >= 73)
@@ -219,14 +234,28 @@ pub fn decrypt(
   use payload <- result.try(bit_array.slice(pre_mac, 1, mac_len - 1))
 
   use #(index, ciphertext) <- result.try(parse_payload(payload))
-  use <- bool_guard(index >= session.counter)
-  use <- bool_guard(index - session.counter <= max_advance)
+  use <- bool_guard(index >= session.initial_counter)
 
-  let ratchet = advance_to(session.ratchet, session.counter, index)
+  // Advance from the cache when the message is at or ahead of it; otherwise
+  // re-wind from the earliest ratchet (out-of-order delivery).
+  let from_cache = index >= session.current_counter
+  let #(base, base_counter) = case from_cache {
+    True -> #(session.current, session.current_counter)
+    False -> #(session.initial, session.initial_counter)
+  }
+  use <- bool_guard(index - base_counter <= max_advance)
+
+  let ratchet = advance_to(base, base_counter, index)
   let #(aes_key, hmac_key, iv) = message_keys(ratchet)
   use <- bool_guard(truncate_mac(p.hmac_sha256(hmac_key, pre_mac)) == mac)
   use plaintext <- result.try(p.aes_cbc_decrypt(aes_key, iv, ciphertext))
-  Ok(#(index, plaintext))
+
+  // Move the cache forward (only ever forward).
+  let session = case from_cache {
+    True -> Inbound(..session, current: ratchet, current_counter: index)
+    False -> session
+  }
+  Ok(#(session, index, plaintext))
 }
 
 // --- Persistence -------------------------------------------------------

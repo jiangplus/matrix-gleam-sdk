@@ -133,6 +133,7 @@ export declare class MatrixClient {
         timeoutMs?: number;
     }): Promise<SyncResult>;
     messages(roomId: string, opts?: {
+        direction?: "backward" | "forward";
         from?: string;
         limit?: number;
     }): Promise<MessagesPage>;

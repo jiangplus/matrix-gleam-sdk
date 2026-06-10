@@ -474,10 +474,20 @@ pub fn decrypt_room_event(
 ) -> Result(#(Vault, DecryptedEvent), Nil) {
   use encrypted <- result.try(decode_encrypted(content))
   use inbound <- result.try(dict.get(vault.inbound_group, encrypted.session_id))
-  use #(index, plaintext) <- result.try(megolm.decrypt(
+  use #(inbound, index, plaintext) <- result.try(megolm.decrypt(
     inbound,
     encrypted.ciphertext,
   ))
+  // Store the cache-advanced session back so the next message is cheap.
+  let vault =
+    Vault(
+      ..vault,
+      inbound_group: dict.insert(
+        vault.inbound_group,
+        encrypted.session_id,
+        inbound,
+      ),
+    )
 
   // Replay protection.
   let seen = dict.get(vault.seen, encrypted.session_id) |> result.unwrap(set.new())
