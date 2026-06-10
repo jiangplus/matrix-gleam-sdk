@@ -210,6 +210,25 @@ Runnable examples live in `src/examples/`. They read secrets from a git-ignored
 gleam run -m examples/register     # register one account via a registration token
 gleam run -m examples/showcase     # profile, room management, attachments, history
 gleam run -m examples/group_chat   # the full E2EE story (below)
+gleam run -m examples/trust        # search, cross-signing, key backup, SSSS, SAS
+```
+
+`examples/trust` exercises the newer features live against a homeserver:
+full-text **search** of a plaintext room; **cross-signing** bootstrap (over UIA)
+with a self-signature and chain verification; a complete **key-backup**
+round-trip (create a version, back up a Megolm session, fetch it back, restore
+it, and decrypt a message); a **secret-storage** round-trip through account
+data; and a locally-derived **SAS** emoji/decimal code. Its actual output:
+
+```text
+2. Cross-signing ------------------------
+   ✓ uploaded master/self-signing/user-signing keys
+   ✓ self-signed this device
+   ✓ trust chain verifies (master -> SSK): yes
+3. Key backup ---------------------------
+   ✓ created backup version 3077
+   ✓ uploaded the session key to the backup
+   ✓ restored the session and decrypted: "a backed-up message"
 ```
 
 `examples/showcase` tours the everyday (non-encryption) surface against a real

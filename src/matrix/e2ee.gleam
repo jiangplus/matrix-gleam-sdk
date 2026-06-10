@@ -250,6 +250,36 @@ pub fn get_backup_keys(
   )
 }
 
+/// Fetch one backed-up session key
+/// (`GET /room_keys/keys/{roomId}/{sessionId}?version=`), returning the
+/// encrypted `session_data` as `#(ephemeral, ciphertext, mac)` ready for
+/// `key_backup.SessionData` and `key_backup.decrypt`.
+pub fn get_backup_key(
+  client: Client,
+  version: String,
+  room_id: String,
+  session_id: String,
+) -> Promise(Result(#(String, String, String), Error)) {
+  let decoder =
+    decode.at(["session_data"], {
+      use ephemeral <- decode.field("ephemeral", decode.string)
+      use ciphertext <- decode.field("ciphertext", decode.string)
+      use mac <- decode.field("mac", decode.string)
+      decode.success(#(ephemeral, ciphertext, mac))
+    })
+  api.expect(
+    client,
+    api.Get,
+    "/_matrix/client/v3/room_keys/keys/"
+      <> api.encode(room_id)
+      <> "/"
+      <> api.encode(session_id),
+    [#("version", version)],
+    None,
+    decoder,
+  )
+}
+
 // --- To-device messaging -----------------------------------------------
 
 /// Send to-device `messages` (a map of user -> device -> content) via
