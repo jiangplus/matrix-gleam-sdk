@@ -1,0 +1,25 @@
+README.md
+  s_f05bd8a9e179ca::t_fe03f34ebf52a1 213-231
+src/matrix/e2ee.gleam
+  s_f05bd8a9e179ca::t_566ce601b158a1 253-282
+src/examples/trust.gleam
+  s_f05bd8a9e179ca::t_0266b50e63f330 17
+  s_f05bd8a9e179ca::t_b4ffe70b13840b 1-16,18-462,464-468,472-504
+  s_f05bd8a9e179ca::t_6e1e17a660eb15 463,469-471
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "4cda8ea0a971cc24088d7c5c8ed6a7ea52b75454",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
