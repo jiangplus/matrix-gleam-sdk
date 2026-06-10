@@ -26,6 +26,7 @@
 //// lives in `matrix/sync`, state aggregation in `matrix/room`, and
 //// unwrapped endpoints can be called directly with `matrix/api`.
 
+import gleam/bit_array
 import gleam/dynamic.{type Dynamic}
 import gleam/dynamic/decode.{type Decoder}
 import gleam/int
@@ -34,6 +35,7 @@ import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import matrix/api.{type Client, Client, encode}
 import matrix/error.{type Error}
 import matrix/event.{type Event}
@@ -569,7 +571,222 @@ pub fn set_display_name(
   api.expect(client, api.Put, path, [], Some(body), decode.success(Nil))
 }
 
+/// Set the user's avatar to an `mxc://` URI (upload it first with `upload`).
+pub fn set_avatar_url(
+  client: Client,
+  mxc_uri: String,
+) -> Promise(Result(Nil, Error)) {
+  let path =
+    "/_matrix/client/v3/profile/" <> encode(client.user_id) <> "/avatar_url"
+  let body = json.object([#("avatar_url", json.string(mxc_uri))])
+  api.expect(client, api.Put, path, [], Some(body), decode.success(Nil))
+}
+
+// --- Media -------------------------------------------------------------
+
+/// Upload bytes to the content repository, returning the `mxc://` URI.
+/// `content_type` is the MIME type (e.g. `"image/png"`); `filename` is what
+/// the server records for downloads.
+pub fn upload(
+  client: Client,
+  content_type content_type: String,
+  filename filename: String,
+  data data: BitArray,
+) -> Promise(Result(String, Error)) {
+  use body <- promise.map_try(api.upload(
+    client,
+    "/_matrix/media/v3/upload",
+    [#("filename", filename)],
+    content_type,
+    data,
+  ))
+  decode.run(body, decode.at(["content_uri"], decode.string))
+  |> result.replace_error(error.Unexpected("Upload returned no content_uri"))
+}
+
+/// Download the bytes behind an `mxc://` URI via the authenticated media
+/// endpoint (Matrix 1.11+).
+pub fn download(
+  client: Client,
+  mxc_uri: String,
+) -> Promise(Result(BitArray, Error)) {
+  case parse_mxc(mxc_uri) {
+    Ok(#(server, media_id)) ->
+      api.download(
+        client,
+        "/_matrix/client/v1/media/download/"
+          <> encode(server)
+          <> "/"
+          <> encode(media_id),
+      )
+    Error(_) ->
+      promise.resolve(Error(error.Unexpected("Not an mxc:// URI: " <> mxc_uri)))
+  }
+}
+
+/// Send a media message (`m.image`, `m.file`, `m.audio`, `m.video`) referring
+/// to already-uploaded content. `info` holds the type-specific metadata
+/// (`mimetype`, `size`, `w`/`h`, …). Returns the event ID.
+pub fn send_media(
+  client: Client,
+  room_id room_id: String,
+  msgtype msgtype: String,
+  body body: String,
+  url url: String,
+  info info: List(#(String, Json)),
+) -> Promise(Result(String, Error)) {
+  send_message(client, room_id, [
+    #("msgtype", json.string(msgtype)),
+    #("body", json.string(body)),
+    #("url", json.string(url)),
+    #("info", json.object(info)),
+  ])
+}
+
+/// Convenience for `m.file`: upload `data` then send it as a file message.
+pub fn send_file(
+  client: Client,
+  room_id room_id: String,
+  filename filename: String,
+  content_type content_type: String,
+  data data: BitArray,
+) -> Promise(Result(String, Error)) {
+  use mxc <- promise.try_await(upload(client, content_type, filename, data))
+  send_media(client, room_id, "m.file", filename, mxc, [
+    #("mimetype", json.string(content_type)),
+    #("size", json.int(bit_array.byte_size(data))),
+  ])
+}
+
+/// Convenience for `m.image`: upload `data` then send it as an image message.
+pub fn send_image(
+  client: Client,
+  room_id room_id: String,
+  filename filename: String,
+  content_type content_type: String,
+  width width: Int,
+  height height: Int,
+  data data: BitArray,
+) -> Promise(Result(String, Error)) {
+  use mxc <- promise.try_await(upload(client, content_type, filename, data))
+  send_media(client, room_id, "m.image", filename, mxc, [
+    #("mimetype", json.string(content_type)),
+    #("size", json.int(bit_array.byte_size(data))),
+    #("w", json.int(width)),
+    #("h", json.int(height)),
+  ])
+}
+
+// --- Room management ---------------------------------------------------
+
+/// Set the room's name (`m.room.name` state event).
+pub fn set_room_name(
+  client: Client,
+  room_id: String,
+  name: String,
+) -> Promise(Result(String, Error)) {
+  send_state(
+    client,
+    room_id,
+    "m.room.name",
+    "",
+    json.object([#("name", json.string(name))]),
+  )
+}
+
+/// Set the room's topic (`m.room.topic` state event).
+pub fn set_room_topic(
+  client: Client,
+  room_id: String,
+  topic: String,
+) -> Promise(Result(String, Error)) {
+  send_state(
+    client,
+    room_id,
+    "m.room.topic",
+    "",
+    json.object([#("topic", json.string(topic))]),
+  )
+}
+
+/// Set the room's avatar to an `mxc://` URI (`m.room.avatar` state event).
+pub fn set_room_avatar(
+  client: Client,
+  room_id: String,
+  mxc_uri: String,
+) -> Promise(Result(String, Error)) {
+  send_state(
+    client,
+    room_id,
+    "m.room.avatar",
+    "",
+    json.object([#("url", json.string(mxc_uri))]),
+  )
+}
+
+/// Remove a user from a room. They may rejoin if it is not invite-only.
+pub fn kick(
+  client: Client,
+  room_id: String,
+  user_id: String,
+  reason: Option(String),
+) -> Promise(Result(Nil, Error)) {
+  membership_action(client, room_id, "kick", user_id, reason)
+}
+
+/// Ban a user from a room, removing them and preventing rejoin.
+pub fn ban(
+  client: Client,
+  room_id: String,
+  user_id: String,
+  reason: Option(String),
+) -> Promise(Result(Nil, Error)) {
+  membership_action(client, room_id, "ban", user_id, reason)
+}
+
+/// Lift a ban, allowing the user to be invited or to join again.
+pub fn unban(
+  client: Client,
+  room_id: String,
+  user_id: String,
+) -> Promise(Result(Nil, Error)) {
+  membership_action(client, room_id, "unban", user_id, None)
+}
+
+fn membership_action(
+  client: Client,
+  room_id: String,
+  action: String,
+  user_id: String,
+  reason: Option(String),
+) -> Promise(Result(Nil, Error)) {
+  let fields = [
+    #("user_id", json.string(user_id)),
+    ..case reason {
+      Some(reason) -> [#("reason", json.string(reason))]
+      None -> []
+    }
+  ]
+  post_unit(
+    client,
+    "/_matrix/client/v3/rooms/" <> encode(room_id) <> "/" <> action,
+    json.object(fields),
+  )
+}
+
 // --- Helpers -----------------------------------------------------------
+
+/// Split an `mxc://server/media_id` URI into `#(server, media_id)`.
+fn parse_mxc(uri: String) -> Result(#(String, String), Nil) {
+  case uri {
+    "mxc://" <> rest ->
+      case string.split_once(rest, "/") {
+        Ok(#(server, media_id)) -> Ok(#(server, media_id))
+        Error(_) -> Error(Nil)
+      }
+    _ -> Error(Nil)
+  }
+}
 
 fn event_id_decoder() -> Decoder(String) {
   decode.at(["event_id"], decode.string)

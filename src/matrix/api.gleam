@@ -127,6 +127,45 @@ pub fn expect(
   ))
 }
 
+/// Upload raw bytes to the content repository with the given Content-Type,
+/// returning the decoded JSON response (which carries the `content_uri`).
+pub fn upload(
+  client: Client,
+  path: String,
+  query: List(#(String, String)),
+  content_type: String,
+  data: BitArray,
+) -> Promise(Result(Dynamic, Error)) {
+  let url = client.homeserver <> path <> query_string(query)
+  use outcome <- promise.map(do_upload(
+    url,
+    client.access_token,
+    content_type,
+    data,
+  ))
+  case outcome {
+    Ok(#(status, text)) if status >= 200 && status < 300 ->
+      json.parse(text, decode.dynamic)
+      |> result.replace_error(error.Unexpected("Upload response is not JSON"))
+    Ok(#(status, text)) -> Error(error_from_body(status, text))
+    Error(message) -> Error(error.Network(message))
+  }
+}
+
+/// Download raw bytes from an authenticated media endpoint.
+pub fn download(client: Client, path: String) -> Promise(Result(BitArray, Error)) {
+  use outcome <- promise.map(do_download(
+    client.homeserver <> path,
+    client.access_token,
+  ))
+  case outcome {
+    Ok(#(status, bytes)) if status >= 200 && status < 300 -> Ok(bytes)
+    Ok(#(status, _bytes)) ->
+      Error(error.Server(status, "M_UNKNOWN", "media download failed"))
+    Error(message) -> Error(error.Network(message))
+  }
+}
+
 /// A fresh transaction ID for `PUT /send` and `PUT /redact`. Unique within
 /// this process and access token, as the spec requires for idempotency.
 @external(javascript, "../matrix_ffi.mjs", "transactionId")
@@ -163,6 +202,20 @@ fn method_name(method: Method) -> String {
     Delete -> "DELETE"
   }
 }
+
+@external(javascript, "../matrix_ffi.mjs", "uploadBytes")
+fn do_upload(
+  url: String,
+  token: String,
+  content_type: String,
+  data: BitArray,
+) -> Promise(Result(#(Int, String), String))
+
+@external(javascript, "../matrix_ffi.mjs", "downloadBytes")
+fn do_download(
+  url: String,
+  token: String,
+) -> Promise(Result(#(Int, BitArray), String))
 
 @external(javascript, "../matrix_ffi.mjs", "fetchJson")
 fn do_fetch(

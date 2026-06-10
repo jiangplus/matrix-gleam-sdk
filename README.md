@@ -194,8 +194,15 @@ Runnable examples live in `src/examples/`. They read secrets from a git-ignored
 
 ```bash
 gleam run -m examples/register     # register one account via a registration token
-gleam run -m examples/group_chat   # the full story (below)
+gleam run -m examples/showcase     # profile, room management, attachments, history
+gleam run -m examples/group_chat   # the full E2EE story (below)
 ```
+
+`examples/showcase` tours the everyday (non-encryption) surface against a real
+homeserver: it uploads an avatar and sets the profile, creates a room and sets its
+name/topic/avatar, invites and kicks a user, sends a file (`m.file`) and an image
+(`m.image`), downloads the image back and verifies the bytes, then sends several
+messages and paginates the room history.
 
 `examples/group_chat` is an end-to-end demo against a real homeserver:
 
