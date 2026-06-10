@@ -1,0 +1,24 @@
+src/matrix.gleam
+  s_f05bd8a9e179ca::t_613197ac6bdb97 777-1304,1307-1314
+COVERAGE.md
+  s_f05bd8a9e179ca::t_bcb6007ac9e21d 1-98
+README.md
+  s_f05bd8a9e179ca::t_3a27071fc548fb 40
+  s_f05bd8a9e179ca::t_e6b784df941ad3 32-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "11c820e6c7f33ac9284765cd49d7803a7b7fc836",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
