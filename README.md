@@ -1,0 +1,203 @@
+# matrix-gleam-sdk
+
+A lean [Matrix](https://spec.matrix.org/) client SDK for [Gleam](https://gleam.run),
+targeting the JavaScript backend (Node, Deno, Bun, browsers — anywhere `fetch` exists).
+
+It wraps the everyday parts of the
+[Client-Server API](https://spec.matrix.org/latest/client-server-api/): logging in,
+syncing, reading history, sending messages, managing rooms, and **end-to-end
+encryption** (Olm + Megolm) — with **zero runtime dependencies beyond the Gleam basics**
+(`gleam_stdlib`, `gleam_json` for encoding, `gleam_javascript` for promises).
+HTTP is a 20-line `fetch` FFI shim and the crypto is a thin shim over the runtime's
+built-in `node:crypto`; there is nothing else underneath. No libolm, no vodozemac, no WASM.
+
+## Design
+
+- **A `Client` is just an immutable record** — homeserver URL, access token, user ID,
+  device ID. No hidden state, no event emitters, no caches. Copy it, store it,
+  serialise it.
+- **Everything returns `Promise(Result(a, matrix/error.Error))`.** One error type for
+  the whole SDK: `Network`, `Server(status, code, message)`, `RateLimited`, `Unexpected`.
+- **Events keep their content as `Dynamic`.** Unknown event types flow through
+  untouched; typed helpers (`event.message`, `event.text`) and ordinary
+  `gleam/dynamic/decode` decoders read out what you need.
+- **State aggregation is a pure fold.** `matrix/room` turns lists of state events
+  into `Room` snapshots with no I/O, so it is trivially testable and reusable.
+- **E2EE from scratch, not from libolm.** The Olm double ratchet and Megolm group
+  ratchet are implemented directly from the spec (see [below](#end-to-end-encryption)).
+  The only crypto primitives used are the platform's own — X25519, Ed25519, HKDF,
+  HMAC, AES-CBC, all from `node:crypto`. The ratchets and the entire account/session
+  state are pure, immutable Gleam values.
+
+## Modules
+
+| Module                    | Contents |
+|---------------------------|----------|
+| `matrix`                  | Login, sessions, sending, rooms, history, profiles — the facade |
+| `matrix/sync`             | `/sync` long-polling: `once` and the auto-retrying `stream` loop |
+| `matrix/room`             | Pure folding of state events into `Room` snapshots |
+| `matrix/event`            | The `Event` type, its decoder, and content helpers |
+| `matrix/api`              | `Client`, raw `request`/`expect` — call any endpoint the facade doesn't wrap |
+| `matrix/error`            | The single `Error` type |
+| `matrix/crypto`           | The E2EE engine: the `Vault` holding account + sessions, and all Matrix crypto JSON |
+| `matrix/e2ee`             | HTTP wiring for E2EE: key upload/query/claim, to-device, share-key, send-encrypted |
+| `matrix/crypto/olm`       | The Olm double ratchet (`m.olm.v1.curve25519-aes-sha2`) |
+| `matrix/crypto/megolm`    | The Megolm group ratchet (`m.megolm.v1.aes-sha2`) |
+| `matrix/crypto/primitives`| Crypto bindings + unpadded base64 + canonical JSON |
+
+## An echo bot
+
+```gleam
+import gleam/dict
+import gleam/javascript/promise
+import gleam/list
+import gleam/option.{None}
+import matrix
+import matrix/event
+import matrix/sync
+
+pub fn main() {
+  use client <- promise.try_await(matrix.login(
+    homeserver: "https://matrix.org",
+    username: "echobot",
+    password: "secret",
+  ))
+
+  // Skip everything that happened before we logged in.
+  use first <- promise.try_await(sync.once(client, since: None, timeout_ms: 0))
+
+  sync.stream(client, since: option.Some(first.next_batch), handler: fn(batch) {
+    dict.each(batch.joined, fn(room_id, room) {
+      list.each(room.timeline.events, fn(ev) {
+        case event.text(ev), ev.sender == option.Some(client.user_id) {
+          Ok(body), False -> {
+            matrix.send_text(client, room_id, "you said: " <> body)
+            Nil
+          }
+          _, _ -> Nil
+        }
+      })
+    })
+    sync.Continue
+  })
+}
+```
+
+The `stream` loop retries network failures with exponential backoff and waits out
+rate limits on its own; it only stops when the handler returns `sync.Stop` or the
+server rejects us outright (e.g. the token was revoked).
+
+## Building a room snapshot
+
+```gleam
+use events <- promise.try_await(matrix.state(client, room_id))
+let snapshot = room.new(room_id) |> room.apply_all(events)
+// snapshot.name, snapshot.topic, room.joined_members(snapshot), ...
+```
+
+During a sync, apply each batch's `state` then `timeline` events to keep the
+snapshot current — room state in Matrix is just a left fold over events.
+
+## Calling unwrapped endpoints
+
+The facade covers the common 90%. For anything else, `matrix/api` speaks raw:
+
+```gleam
+api.expect(
+  client,
+  api.Get,
+  "/_matrix/client/v3/rooms/" <> api.encode(room_id) <> "/joined_members",
+  [],
+  None,
+  decode.at(["joined"], decode.dict(decode.string, decode.dynamic)),
+)
+```
+
+## End-to-end encryption
+
+E2EE lives behind a single stateful object, the `crypto.Vault`, which holds a
+device's Olm account and all of its Olm and Megolm sessions. Everything the Vault
+produces and consumes is plain JSON, so it stays decoupled from the network;
+`matrix/e2ee` wires it to the homeserver.
+
+The two algorithms are implemented directly from the
+[Olm](https://gitlab.matrix.org/matrix-org/olm/-/blob/master/docs/olm.md) and
+[Megolm](https://gitlab.matrix.org/matrix-org/olm/-/blob/master/docs/megolm.md)
+specifications:
+
+- **Olm** (`m.olm.v1.curve25519-aes-sha2`) — the Signal double ratchet over
+  Curve25519, used for the secure device-to-device channel that distributes room
+  keys. Triple-DH handshake, root/chain key ratchets, pre-key and normal message
+  wire formats, skipped-key handling for out-of-order delivery.
+- **Megolm** (`m.megolm.v1.aes-sha2`) — the four-part hash ratchet for efficient
+  group messaging, with Ed25519-signed messages and the session sharing/export
+  formats.
+
+Both are **byte-compatible with libolm**, the reference C implementation. The
+`interop/` directory contains a cross-implementation test that encrypts with
+libolm and decrypts with this SDK (and vice versa) for both ratchets:
+
+```bash
+npm install @matrix-org/olm
+node interop/interop.mjs        # 11 checks against libolm, both directions
+```
+
+### The flow
+
+```gleam
+import matrix/crypto
+import matrix/e2ee
+
+// 1. Create a device vault and publish its keys.
+let vault = crypto.new(user_id: client.user_id, device_id: client.device_id)
+use vault <- promise.try_await(e2ee.publish_keys(client, vault, one_time_key_count: 50))
+
+// 2. Discover the recipients' devices and share a room key with them.
+use devices <- promise.try_await(e2ee.query_keys(client, ["@bob:example.org"]))
+use #(vault, _session_id) <- promise.try_await(
+  e2ee.share_room_key(client, vault, room_id, devices),
+)
+
+// 3. Send an encrypted message — Megolm under the hood.
+use #(vault, _event_id) <- promise.try_await(e2ee.send_encrypted(
+  client, vault, room_id, "m.room.message",
+  primitives.JsonObject([
+    #("msgtype", primitives.JsonString("m.text")),
+    #("body", primitives.JsonString("encrypted hello")),
+  ]),
+))
+```
+
+Incoming events are handled with the pure Vault functions: `crypto.decrypt_olm`
+for to-device messages (auto-establishing inbound sessions from pre-key messages),
+`crypto.add_inbound_session` to store a received `m.room_key`, and
+`crypto.decrypt_room_event` for `m.room.encrypted` timeline events (with replay
+rejection built in). Persist the whole Vault between runs with
+`crypto.to_json_string` / `crypto.from_json_string`.
+
+### Scope
+
+Implemented: device identity & one-time keys (signed), Olm 1:1 sessions, Megolm
+room sessions, key sharing over to-device, room message encrypt/decrypt, replay
+protection, and full session persistence. **Not** implemented: cross-signing,
+SAS/QR device verification, key backup, and key requests for missing sessions —
+all of which build *on top of* this layer rather than changing it.
+
+> **Runtime note.** E2EE uses the synchronous primitives in `node:crypto`, so it
+> runs on Node, Bun, and Deno. The non-encrypted client (`matrix`, `matrix/sync`,
+> …) only needs `fetch` and runs anywhere, browsers included.
+
+## Development
+
+```bash
+gleam test               # pure unit tests: ratchets, crypto, decoders, room folding
+gleam run -m smoke       # live connectivity check against matrix.org
+node interop/interop.mjs # cross-check Olm + Megolm against libolm
+```
+
+The test suite covers the primitives (ECDH/Ed25519/AES/HKDF round-trips, varint
+and canonical-JSON encoding), the Olm ratchet (handshake, bidirectional
+conversation, out-of-order delivery), the Megolm ratchet (including a reseed past
+the 2^8 boundary), and the full engine flow (signed device keys, room-key sharing
+over Olm, an encrypted round-trip between two vaults, replay rejection, and a
+persistence round-trip).
