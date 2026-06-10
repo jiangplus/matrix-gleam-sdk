@@ -184,9 +184,11 @@ pub fn share_room_key(
       // Encrypt the room key to each device we have a session with.
       let #(vault, messages) =
         encrypt_room_key_to_devices(vault, devices, key_content)
+      // Olm to-device messages are sent as `m.room.encrypted` events; the
+      // algorithm lives inside the content, not in the event type.
       use _ <- promise.map_try(send_to_device(
         client,
-        crypto.olm_algorithm,
+        "m.room.encrypted",
         messages,
       ))
       Ok(#(vault, session_id))

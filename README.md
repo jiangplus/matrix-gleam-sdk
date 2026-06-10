@@ -187,6 +187,38 @@ all of which build *on top of* this layer rather than changing it.
 > runs on Node, Bun, and Deno. The non-encrypted client (`matrix`, `matrix/sync`,
 > …) only needs `fetch` and runs anywhere, browsers included.
 
+## Examples
+
+Runnable examples live in `src/examples/`. They read secrets from a git-ignored
+`.env` file — copy `.env.example` to `.env` and fill it in.
+
+```bash
+gleam run -m examples/register     # register one account via a registration token
+gleam run -m examples/group_chat   # the full story (below)
+```
+
+`examples/group_chat` is an end-to-end demo against a real homeserver:
+
+1. Creates (or logs in to) three accounts — Alice, Bob, Carol.
+2. Alice creates a private room and invites Bob and Carol, who join.
+3. Alice sends a **plaintext** message; Bob reads it from his timeline.
+4. All three publish device keys; Alice enables encryption (`m.room.encryption`).
+5. Alice discovers the recipients' devices, establishes **Olm** sessions, shares a
+   **Megolm** room key over to-device, and sends an **end-to-end encrypted** message.
+6. Bob and Carol sync, decrypt the room key (Olm) then the message (Megolm), and
+   print the plaintext.
+
+Its actual output:
+
+```text
+3. Alice sends a PLAINTEXT message…
+   Bob reads: "Hello room — this message is NOT encrypted."
+...
+6. Bob and Carol sync, decrypt the key (Olm) and the message (Megolm)…
+   Bob decrypted: "Hello room — this message IS end-to-end encrypted!"
+   Carol decrypted: "Hello room — this message IS end-to-end encrypted!"
+```
+
 ## Development
 
 ```bash
