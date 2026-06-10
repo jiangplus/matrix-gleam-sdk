@@ -121,6 +121,16 @@ pub fn canonical_json_escaping_test() {
   assert p.canonical_json(JsonString("back\\slash")) == "\"back\\\\slash\""
 }
 
+pub fn canonical_json_control_chars_test() {
+  // All C0 control characters must be escaped (JSON requirement).
+  assert p.canonical_json(JsonString("\u{0008}")) == "\"\\b\""
+  assert p.canonical_json(JsonString("\u{000C}")) == "\"\\f\""
+  assert p.canonical_json(JsonString("\u{0000}")) == "\"\\u0000\""
+  assert p.canonical_json(JsonString("\u{001F}")) == "\"\\u001f\""
+  // Non-ASCII passes through as raw UTF-8 (the shortest encoding).
+  assert p.canonical_json(JsonString("é日")) == "\"é日\""
+}
+
 pub fn canonical_json_nested_test() {
   let value =
     JsonObject([

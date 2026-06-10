@@ -20,10 +20,10 @@ pub fn sign_and_verify_test() {
   let assert Ok(signature) = extract_signature(signed, "@alice:example.org", "ALICE")
 
   // The signature verifies over the original object with Alice's ed25519 key.
-  assert crypto.verify(object, "@alice:example.org", "ALICE", ed25519, signature)
+  assert crypto.verify(object, ed25519, signature)
   // Tampered content does not verify.
   let tampered = JsonObject([#("hello", JsonString("WORLD"))])
-  assert !crypto.verify(tampered, "@alice:example.org", "ALICE", ed25519, signature)
+  assert !crypto.verify(tampered, ed25519, signature)
 }
 
 pub fn device_keys_payload_shape_test() {

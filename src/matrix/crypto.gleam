@@ -154,8 +154,6 @@ pub fn sign(vault: Vault, value: CanonicalJson) -> CanonicalJson {
 /// ignored); `key` is the signer's Ed25519 public key (base64).
 pub fn verify(
   object: CanonicalJson,
-  user_id: String,
-  device_id: String,
   key: String,
   signature: String,
 ) -> Bool {
@@ -171,10 +169,7 @@ pub fn verify(
   case p.decode_base64(key), p.decode_base64(signature) {
     Ok(key_bytes), Ok(sig_bytes) ->
       p.ed25519_verify(key_bytes, <<canonical:utf8>>, sig_bytes)
-    _, _ -> {
-      let _ = #(user_id, device_id)
-      False
-    }
+    _, _ -> False
   }
 }
 
@@ -278,7 +273,7 @@ pub fn decrypt_olm(
   sender_curve25519 sender_curve25519: String,
   ciphertext ciphertext: Dynamic,
 ) -> Result(#(Vault, DecryptedOlm), Nil) {
-  let #(_our_ed25519, our_curve25519) = identity_keys(vault)
+  let #(our_ed25519, our_curve25519) = identity_keys(vault)
   use #(message_type, body) <- result.try(our_ciphertext(
     ciphertext,
     our_curve25519,
@@ -291,8 +286,11 @@ pub fn decrypt_olm(
   })
 
   use payload <- result.try(parse_olm_payload(plaintext))
-  // The decrypted content must claim us as recipient.
+  // Spec validation: the decrypted content must claim us as the recipient
+  // and name our device's signing key, otherwise it MUST be discarded. This
+  // stops an attacker from replaying an event aimed at a different device.
   use <- check(payload.recipient == vault.user_id)
+  use <- check(payload.recipient_ed25519 == our_ed25519)
   Ok(#(vault, DecryptedOlm(payload.event_type, payload.content, sender_curve25519)))
 }
 
@@ -511,7 +509,12 @@ fn our_ciphertext(
 }
 
 type OlmPayload {
-  OlmPayload(event_type: String, content: Dynamic, recipient: String)
+  OlmPayload(
+    event_type: String,
+    content: Dynamic,
+    recipient: String,
+    recipient_ed25519: String,
+  )
 }
 
 fn parse_olm_payload(plaintext: BitArray) -> Result(OlmPayload, Nil) {
@@ -519,7 +522,17 @@ fn parse_olm_payload(plaintext: BitArray) -> Result(OlmPayload, Nil) {
     use event_type <- decode.field("type", decode.string)
     use content <- decode.field("content", decode.dynamic)
     use recipient <- decode.optional_field("recipient", "", decode.string)
-    decode.success(OlmPayload(event_type:, content:, recipient:))
+    use recipient_ed25519 <- decode.optional_field(
+      "recipient_keys",
+      "",
+      decode.at(["ed25519"], decode.string),
+    )
+    decode.success(OlmPayload(
+      event_type:,
+      content:,
+      recipient:,
+      recipient_ed25519:,
+    ))
   }
   parse_json_bits(plaintext, decoder)
 }

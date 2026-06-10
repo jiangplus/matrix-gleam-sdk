@@ -121,7 +121,11 @@ fn loop(
 }
 
 fn backoff(failures: Int) -> Int {
-  int.min(1000 * int.bitwise_shift_left(1, failures), 30_000)
+  // Cap the shift first: on the JavaScript target `1 << n` is a 32-bit
+  // operation, so an unbounded `failures` would overflow to a negative
+  // (hence near-zero) delay and turn this into a hot retry loop. By 5
+  // failures we are already at the 30s ceiling anyway.
+  int.min(1000 * int.bitwise_shift_left(1, int.min(failures, 5)), 30_000)
 }
 
 /// Decoder for the `/sync` response body. Exposed for tests and for

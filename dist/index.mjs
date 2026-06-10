@@ -257,6 +257,11 @@ function bitArrayByteAt(buffer, bitOffset, index4) {
     return a | b;
   }
 }
+var UtfCodepoint = class {
+  constructor(value) {
+    this.value = value;
+  }
+};
 function bitArraySlice(bitArray, start, end) {
   end ??= bitArray.bitSize;
   bitArrayValidateRange(bitArray, start, end);
@@ -2301,6 +2306,9 @@ function identity(x) {
 function to_string(term) {
   return term.toString();
 }
+function int_to_base_string(int4, base) {
+  return int4.toString(base).toUpperCase();
+}
 function string_replace(string4, target, substitute) {
   return string4.replaceAll(target, substitute);
 }
@@ -2333,6 +2341,9 @@ function graphemes_iterator(string4) {
     segmenter ||= new Intl.Segmenter();
     return segmenter.segment(string4)[Symbol.iterator]();
   }
+}
+function lowercase(string4) {
+  return string4.toLowerCase();
 }
 function less_than(a, b) {
   return a < b;
@@ -2457,6 +2468,18 @@ function bit_array_slice(bits4, position, length3) {
     return Result$Error(Nil);
   }
   return Result$Ok(bitArraySlice(bits4, start * 8, end * 8));
+}
+function codepoint(int4) {
+  return new UtfCodepoint(int4);
+}
+function string_to_codepoint_integer_list(string4) {
+  return arrayToList(Array.from(string4).map((item) => item.codePointAt(0)));
+}
+function utf_codepoint_list_to_string(utf_codepoint_integer_list) {
+  return utf_codepoint_integer_list.toArray().map((x) => String.fromCodePoint(x.value)).join("");
+}
+function utf_codepoint_to_int(utf_codepoint) {
+  return utf_codepoint.value;
 }
 function percent_encode(string4) {
   return encodeURIComponent(string4).replaceAll("%2B", "+");
@@ -2742,6 +2765,9 @@ function isResult(data2) {
 }
 
 // build/dev/javascript/gleam_stdlib/gleam/int.mjs
+function to_base16(x) {
+  return int_to_base_string(x, 16);
+}
 function min(a, b) {
   let $ = a < b;
   if ($) {
@@ -2801,6 +2827,23 @@ function drop_end(string4, num_graphemes) {
 function append2(first2, second) {
   return first2 + second;
 }
+function concat_loop(loop$strings, loop$accumulator) {
+  while (true) {
+    let strings = loop$strings;
+    let accumulator = loop$accumulator;
+    if (strings instanceof Empty) {
+      return accumulator;
+    } else {
+      let string4 = strings.head;
+      let strings$1 = strings.tail;
+      loop$strings = strings$1;
+      loop$accumulator = accumulator + string4;
+    }
+  }
+}
+function concat2(strings) {
+  return concat_loop(strings, "");
+}
 function repeat_loop(loop$times, loop$doubling_acc, loop$acc) {
   while (true) {
     let times = loop$times;
@@ -2857,6 +2900,14 @@ function join(strings, separator) {
     let rest = strings.tail;
     return join_loop(rest, separator, first$1);
   }
+}
+function do_to_utf_codepoints(string4) {
+  let _pipe = string4;
+  let _pipe$1 = string_to_codepoint_integer_list(_pipe);
+  return map2(_pipe$1, codepoint);
+}
+function to_utf_codepoints(string4) {
+  return do_to_utf_codepoints(string4);
 }
 
 // build/dev/javascript/gleam_stdlib/gleam/bit_array.mjs
@@ -5585,7 +5636,10 @@ function once(client, since, timeout_ms) {
   );
 }
 function backoff(failures) {
-  return min(1e3 * bitwise_shift_left(1, failures), 3e4);
+  return min(
+    1e3 * bitwise_shift_left(1, min(failures, 5)),
+    3e4
+  );
 }
 function loop(client, since, handler, failures) {
   return then_await(
@@ -6007,7 +6061,8 @@ __export(primitives_exports, {
   to_gleam_json: () => to_gleam_json,
   x25519_ecdh: () => x25519Ecdh,
   x25519_generate: () => x25519Generate,
-  x25519_public: () => x25519Public
+  x25519_public: () => x25519Public,
+  zero_salt: () => zero_salt
 });
 
 // build/dev/javascript/matrix/crypto_ffi.mjs
@@ -6203,6 +6258,40 @@ var JsonObject = class extends CustomType {
 var Json$JsonObject = ($0) => new JsonObject($0);
 var Json$isJsonObject = (value) => value instanceof JsonObject;
 var Json$JsonObject$0 = (value) => value[0];
+var zero_salt = /* @__PURE__ */ toBitArray([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+]);
 function encode_base64(data2) {
   return base64_encode(data2, false);
 }
@@ -6219,13 +6308,44 @@ function decode_base64(text) {
   let padding = _block;
   return base64_decode2(text + padding);
 }
+function two_hex(code) {
+  let hex = lowercase(to_base16(code));
+  let $ = string_length(hex);
+  if ($ === 1) {
+    return "0" + hex;
+  } else {
+    return hex;
+  }
+}
+function escape_codepoint(cp) {
+  let $ = utf_codepoint_to_int(cp);
+  if ($ === 34) {
+    return '\\"';
+  } else if ($ === 92) {
+    return "\\\\";
+  } else if ($ === 8) {
+    return "\\b";
+  } else if ($ === 9) {
+    return "\\t";
+  } else if ($ === 10) {
+    return "\\n";
+  } else if ($ === 12) {
+    return "\\f";
+  } else if ($ === 13) {
+    return "\\r";
+  } else {
+    let code = $;
+    if (code < 32) {
+      return "\\u00" + two_hex(code);
+    } else {
+      return utf_codepoint_list_to_string(toList([cp]));
+    }
+  }
+}
 function escape(s) {
-  let _pipe = s;
-  let _pipe$1 = replace(_pipe, "\\", "\\\\");
-  let _pipe$2 = replace(_pipe$1, '"', '\\"');
-  let _pipe$3 = replace(_pipe$2, "\n", "\\n");
-  let _pipe$4 = replace(_pipe$3, "\r", "\\r");
-  return replace(_pipe$4, "	", "\\t");
+  let _pipe = to_utf_codepoints(s);
+  let _pipe$1 = map2(_pipe, escape_codepoint);
+  return concat2(_pipe$1);
 }
 function encode_string(s) {
   return '"' + escape(s) + '"';
@@ -6541,41 +6661,8 @@ var BytesValue = class extends CustomType {
   }
 };
 var root_info = /* @__PURE__ */ toBitArray([stringBits("OLM_ROOT")]);
-var zero_salt = /* @__PURE__ */ toBitArray([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
-]);
 var cipher_info = /* @__PURE__ */ toBitArray([stringBits("OLM_KEYS")]);
+var max_skip = 2e3;
 var tag_ciphertext = 34;
 var tag_chain_index = 16;
 var tag_ratchet_key = 10;
@@ -6720,15 +6807,15 @@ function create_outbound(account, their_identity, their_one_time) {
               "let_assert",
               FILEPATH,
               "matrix/crypto/olm",
-              226,
+              225,
               "create_outbound",
               "Pattern match failed, no pattern matched the value.",
               {
                 value: derived,
-                start: 6649,
-                end: 6711,
-                pattern_start: 6660,
-                pattern_end: 6701
+                start: 6700,
+                end: 6762,
+                pattern_start: 6711,
+                pattern_end: 6752
               }
             );
           }
@@ -6776,15 +6863,15 @@ function truncate_mac(mac) {
       "let_assert",
       FILEPATH,
       "matrix/crypto/olm",
-      543,
+      546,
       "truncate_mac",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 16972,
-        end: 17021,
-        pattern_start: 16983,
-        pattern_end: 16992
+        start: 17289,
+        end: 17338,
+        pattern_start: 17300,
+        pattern_end: 17309
       }
     );
   }
@@ -6811,15 +6898,15 @@ function cipher_keys(message_key) {
       "let_assert",
       FILEPATH,
       "matrix/crypto/olm",
-      538,
+      541,
       "cipher_keys",
       "Pattern match failed, no pattern matched the value.",
       {
         value: okm,
-        start: 16825,
-        end: 16894,
-        pattern_start: 16836,
-        pattern_end: 16888
+        start: 17142,
+        end: 17211,
+        pattern_start: 17153,
+        pattern_end: 17205
       }
     );
   }
@@ -6904,32 +6991,37 @@ function decrypt_with_chain(session, chain, target_index, ciphertext, pre_mac, m
       }
     );
   } else {
-    let $1 = advance_to(
-      chain.chain_key,
-      chain.index,
-      target_index,
-      chain.ratchet_key,
-      toList([])
-    );
-    let chain_key = $1[0];
-    let skipped = $1[1];
-    let message_key = chain_message_key(chain_key);
-    return try$(
-      open(message_key, ciphertext, pre_mac, mac),
-      (plaintext) => {
-        let advanced = new ReceiverChain(
+    return guard(
+      target_index - chain.index <= max_skip,
+      () => {
+        let $1 = advance_to(
+          chain.chain_key,
+          chain.index,
+          target_index,
           chain.ratchet_key,
-          advance_chain(chain_key),
-          target_index + 1
+          toList([])
         );
-        let session$1 = new Session(
-          session.root_key,
-          session.sending,
-          replace_receiver(session.receiving, advanced),
-          session.prekey,
-          append(skipped, session.skipped)
+        let chain_key = $1[0];
+        let skipped = $1[1];
+        let message_key = chain_message_key(chain_key);
+        return try$(
+          open(message_key, ciphertext, pre_mac, mac),
+          (plaintext) => {
+            let advanced = new ReceiverChain(
+              chain.ratchet_key,
+              advance_chain(chain_key),
+              target_index + 1
+            );
+            let session$1 = new Session(
+              session.root_key,
+              session.sending,
+              replace_receiver(session.receiving, advanced),
+              session.prekey,
+              append(skipped, session.skipped)
+            );
+            return new Ok([session$1, plaintext]);
+          }
         );
-        return new Ok([session$1, plaintext]);
       }
     );
   }
@@ -7144,15 +7236,15 @@ function create_inbound(account, their_identity, body) {
                           "let_assert",
                           FILEPATH,
                           "matrix/crypto/olm",
-                          277,
+                          276,
                           "create_inbound",
                           "Pattern match failed, no pattern matched the value.",
                           {
                             value: derived,
-                            start: 8344,
-                            end: 8406,
-                            pattern_start: 8355,
-                            pattern_end: 8396
+                            start: 8397,
+                            end: 8459,
+                            pattern_start: 8408,
+                            pattern_end: 8449
                           }
                         );
                       }
@@ -7252,15 +7344,15 @@ function ensure_sending(session) {
         "let_assert",
         FILEPATH,
         "matrix/crypto/olm",
-        405,
+        404,
         "ensure_sending",
         "Pattern match failed, no pattern matched the value.",
         {
           value: $2,
-          start: 12644,
-          end: 12721,
-          pattern_start: 12655,
-          pattern_end: 12667
+          start: 12697,
+          end: 12774,
+          pattern_start: 12708,
+          pattern_end: 12720
         }
       );
     }
@@ -7276,15 +7368,15 @@ function ensure_sending(session) {
         "let_assert",
         FILEPATH,
         "matrix/crypto/olm",
-        408,
+        407,
         "ensure_sending",
         "Pattern match failed, no pattern matched the value.",
         {
           value: derived,
-          start: 12865,
-          end: 12927,
-          pattern_start: 12876,
-          pattern_end: 12917
+          start: 12918,
+          end: 12980,
+          pattern_start: 12929,
+          pattern_end: 12970
         }
       );
     }
@@ -7362,15 +7454,15 @@ function ratchet_in(session, their_ratchet) {
           "let_assert",
           FILEPATH,
           "matrix/crypto/olm",
-          424,
+          423,
           "ratchet_in",
           "Pattern match failed, no pattern matched the value.",
           {
             value: derived,
-            start: 13499,
-            end: 13561,
-            pattern_start: 13510,
-            pattern_end: 13551
+            start: 13552,
+            end: 13614,
+            pattern_start: 13563,
+            pattern_end: 13604
           }
         );
       }
@@ -7853,40 +7945,7 @@ var Inbound$Inbound$22 = (value) => value.counter;
 var tag_ciphertext2 = 18;
 var tag_message_index = 8;
 var keys_info = /* @__PURE__ */ toBitArray([stringBits("MEGOLM_KEYS")]);
-var zero_salt2 = /* @__PURE__ */ toBitArray([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
-]);
+var max_advance = 1e6;
 function olm_keypair() {
   let $ = ed25519Generate();
   let private$ = $[0];
@@ -7977,15 +8036,15 @@ function truncate_mac2(mac) {
       "let_assert",
       FILEPATH2,
       "matrix/crypto/megolm",
-      338,
+      340,
       "truncate_mac",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 10339,
-        end: 10388,
-        pattern_start: 10350,
-        pattern_end: 10359
+        start: 10577,
+        end: 10626,
+        pattern_start: 10588,
+        pattern_end: 10597
       }
     );
   }
@@ -7993,7 +8052,7 @@ function truncate_mac2(mac) {
 }
 function message_keys(ratchet) {
   let material = toBitArray([ratchet.r0, ratchet.r1, ratchet.r2, ratchet.r3]);
-  let okm = hkdfSha256(zero_salt2, material, keys_info, 80);
+  let okm = hkdfSha256(zero_salt, material, keys_info, 80);
   let aes_key;
   let hmac_key;
   let iv;
@@ -8006,15 +8065,15 @@ function message_keys(ratchet) {
       "let_assert",
       FILEPATH2,
       "matrix/crypto/megolm",
-      333,
+      335,
       "message_keys",
       "Pattern match failed, no pattern matched the value.",
       {
         value: okm,
-        start: 10192,
-        end: 10261,
-        pattern_start: 10203,
-        pattern_end: 10255
+        start: 10430,
+        end: 10499,
+        pattern_start: 10441,
+        pattern_end: 10493
       }
     );
   }
@@ -8231,35 +8290,40 @@ function decrypt2(session, body) {
                                           return bool_guard(
                                             index4 >= session.counter,
                                             () => {
-                                              let ratchet = advance_to2(
-                                                session.ratchet,
-                                                session.counter,
-                                                index4
-                                              );
-                                              let $ = message_keys(ratchet);
-                                              let aes_key = $[0];
-                                              let hmac_key = $[1];
-                                              let iv = $[2];
                                               return bool_guard(
-                                                isEqual(
-                                                  truncate_mac2(
-                                                    hmacSha256(
-                                                      hmac_key,
-                                                      pre_mac
-                                                    )
-                                                  ),
-                                                  mac
-                                                ),
+                                                index4 - session.counter <= max_advance,
                                                 () => {
-                                                  return try$(
-                                                    aesCbcDecrypt(
-                                                      aes_key,
-                                                      iv,
-                                                      ciphertext
+                                                  let ratchet = advance_to2(
+                                                    session.ratchet,
+                                                    session.counter,
+                                                    index4
+                                                  );
+                                                  let $ = message_keys(ratchet);
+                                                  let aes_key = $[0];
+                                                  let hmac_key = $[1];
+                                                  let iv = $[2];
+                                                  return bool_guard(
+                                                    isEqual(
+                                                      truncate_mac2(
+                                                        hmacSha256(
+                                                          hmac_key,
+                                                          pre_mac
+                                                        )
+                                                      ),
+                                                      mac
                                                     ),
-                                                    (plaintext) => {
-                                                      return new Ok(
-                                                        [index4, plaintext]
+                                                    () => {
+                                                      return try$(
+                                                        aesCbcDecrypt(
+                                                          aes_key,
+                                                          iv,
+                                                          ciphertext
+                                                        ),
+                                                        (plaintext) => {
+                                                          return new Ok(
+                                                            [index4, plaintext]
+                                                          );
+                                                        }
                                                       );
                                                     }
                                                   );
@@ -8397,11 +8461,12 @@ var DecryptedEvent$DecryptedEvent$1 = (value) => value.content;
 var DecryptedEvent$DecryptedEvent$room_id = (value) => value.room_id;
 var DecryptedEvent$DecryptedEvent$2 = (value) => value.room_id;
 var OlmPayload = class extends CustomType {
-  constructor(event_type, content, recipient) {
+  constructor(event_type, content, recipient, recipient_ed25519) {
     super();
     this.event_type = event_type;
     this.content = content;
     this.recipient = recipient;
+    this.recipient_ed25519 = recipient_ed25519;
   }
 };
 var RoomKey = class extends CustomType {
@@ -8578,7 +8643,7 @@ function mark_keys_published(vault) {
     vault.seen
   );
 }
-function verify(object3, user_id, device_id, key, signature) {
+function verify(object3, key, signature) {
   let _block;
   if (object3 instanceof JsonObject) {
     let entries = object3[0];
@@ -8605,7 +8670,6 @@ function verify(object3, user_id, device_id, key, signature) {
       sig_bytes
     );
   } else {
-    let $2 = [user_id, device_id];
     return false;
   }
 }
@@ -8739,8 +8803,20 @@ function parse_olm_payload(plaintext) {
             "",
             string2,
             (recipient) => {
-              return success(
-                new OlmPayload(event_type, content, recipient)
+              return optional_field(
+                "recipient_keys",
+                "",
+                at(toList(["ed25519"]), string2),
+                (recipient_ed25519) => {
+                  return success(
+                    new OlmPayload(
+                      event_type,
+                      content,
+                      recipient,
+                      recipient_ed25519
+                    )
+                  );
+                }
               );
             }
           );
@@ -8848,6 +8924,7 @@ function our_ciphertext(ciphertext, our_curve25519) {
 }
 function decrypt_olm(vault, sender_curve25519, ciphertext) {
   let $ = identity_keys2(vault);
+  let our_ed25519 = $[0];
   let our_curve25519 = $[1];
   return try$(
     our_ciphertext(ciphertext, our_curve25519),
@@ -8873,15 +8950,20 @@ function decrypt_olm(vault, sender_curve25519, ciphertext) {
               return check(
                 payload.recipient === vault$1.user_id,
                 () => {
-                  return new Ok(
-                    [
-                      vault$1,
-                      new DecryptedOlm(
-                        payload.event_type,
-                        payload.content,
-                        sender_curve25519
-                      )
-                    ]
+                  return check(
+                    payload.recipient_ed25519 === our_ed25519,
+                    () => {
+                      return new Ok(
+                        [
+                          vault$1,
+                          new DecryptedOlm(
+                            payload.event_type,
+                            payload.content,
+                            sender_curve25519
+                          )
+                        ]
+                      );
+                    }
                   );
                 }
               );
@@ -10565,40 +10647,6 @@ var Encrypted$Encrypted$ciphertext = (value) => value.ciphertext;
 var Encrypted$Encrypted$1 = (value) => value.ciphertext;
 var Encrypted$Encrypted$mac = (value) => value.mac;
 var Encrypted$Encrypted$2 = (value) => value.mac;
-var zero_salt3 = /* @__PURE__ */ toBitArray([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
-]);
 function key_from_passphrase(passphrase, salt, iterations, bits4) {
   return pbkdf2Sha512(
     passphrase,
@@ -10678,15 +10726,15 @@ function ctr_iv() {
       "let_assert",
       FILEPATH4,
       "matrix/crypto/secret_storage",
-      129,
+      124,
       "ctr_iv",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 4464,
-        end: 4530,
-        pattern_start: 4475,
-        pattern_end: 4509
+        start: 4341,
+        end: 4407,
+        pattern_start: 4352,
+        pattern_end: 4386
       }
     );
   }
@@ -10695,7 +10743,7 @@ function ctr_iv() {
 }
 function derive_keys(storage_key, name) {
   let okm = hkdfSha256(
-    zero_salt3,
+    zero_salt,
     storage_key,
     toBitArray([stringBits(name)]),
     64
@@ -10710,15 +10758,15 @@ function derive_keys(storage_key, name) {
       "let_assert",
       FILEPATH4,
       "matrix/crypto/secret_storage",
-      121,
+      116,
       "derive_keys",
       "Pattern match failed, no pattern matched the value.",
       {
         value: okm,
-        start: 4200,
-        end: 4255,
-        pattern_start: 4211,
-        pattern_end: 4249
+        start: 4077,
+        end: 4132,
+        pattern_start: 4088,
+        pattern_end: 4126
       }
     );
   }
@@ -10838,40 +10886,6 @@ var SessionData$SessionData$ciphertext = (value) => value.ciphertext;
 var SessionData$SessionData$1 = (value) => value.ciphertext;
 var SessionData$SessionData$mac = (value) => value.mac;
 var SessionData$SessionData$2 = (value) => value.mac;
-var zero_salt4 = /* @__PURE__ */ toBitArray([
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0,
-  0
-]);
 function create2() {
   let $ = x25519Generate();
   let private$ = $[0];
@@ -10902,22 +10916,22 @@ function truncate2(mac) {
       "let_assert",
       FILEPATH5,
       "matrix/crypto/key_backup",
-      98,
+      93,
       "truncate",
       "Pattern match failed, no pattern matched the value.",
       {
         value: $,
-        start: 3797,
-        end: 3846,
-        pattern_start: 3808,
-        pattern_end: 3817
+        start: 3674,
+        end: 3723,
+        pattern_start: 3685,
+        pattern_end: 3694
       }
     );
   }
   return eight;
 }
 function derive_keys2(shared) {
-  let okm = hkdfSha256(zero_salt4, shared, toBitArray([]), 80);
+  let okm = hkdfSha256(zero_salt, shared, toBitArray([]), 80);
   let aes_key;
   let mac_key;
   let iv;
@@ -10930,15 +10944,15 @@ function derive_keys2(shared) {
       "let_assert",
       FILEPATH5,
       "matrix/crypto/key_backup",
-      93,
+      88,
       "derive_keys",
       "Pattern match failed, no pattern matched the value.",
       {
         value: okm,
-        start: 3656,
-        end: 3724,
-        pattern_start: 3667,
-        pattern_end: 3718
+        start: 3533,
+        end: 3601,
+        pattern_start: 3544,
+        pattern_end: 3595
       }
     );
   }

@@ -14,11 +14,6 @@ import gleam/result
 import matrix/crypto/olm.{type KeyPair, KeyPair}
 import matrix/crypto/primitives as p
 
-const zero_salt = <<
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0,
->>
-
 /// A backup keypair. The public key goes in the backup's `auth_data`; the
 /// private key is the recovery secret stored in secret storage.
 pub type Backup {
@@ -89,7 +84,7 @@ pub fn decrypt(backup: Backup, data: SessionData) -> Result(BitArray, Nil) {
 }
 
 fn derive_keys(shared: BitArray) -> #(BitArray, BitArray, BitArray) {
-  let okm = p.hkdf_sha256(zero_salt, shared, <<>>, 80)
+  let okm = p.hkdf_sha256(p.zero_salt, shared, <<>>, 80)
   let assert <<aes_key:bytes-32, mac_key:bytes-32, iv:bytes-16>> = okm
   #(aes_key, mac_key, iv)
 }

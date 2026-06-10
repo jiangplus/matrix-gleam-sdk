@@ -111,6 +111,31 @@ pub fn megolm_many_messages_and_replay_test() {
   assert crypto.decrypt_room_event(bob, "!r:x", as_dynamic(first)) == Error(Nil)
 }
 
+pub fn olm_wrong_recipient_key_rejected_test() {
+  // Spec check: an Olm event that names the wrong recipient signing key must
+  // be discarded even though the Olm layer decrypts fine.
+  let #(alice, bob, bob_otk) = setup()
+  let #(_bob_ed, bob_curve) = crypto.identity_keys(bob)
+  let #(_alice_ed, alice_curve) = crypto.identity_keys(alice)
+  let assert Ok(alice) =
+    crypto.establish_olm(alice, peer_identity: bob_curve, peer_one_time: bob_otk)
+  let assert Ok(#(_alice, to_bob)) =
+    crypto.encrypt_olm(
+      alice,
+      peer_identity: bob_curve,
+      recipient_user: "@b:x",
+      recipient_ed25519: "wrong-signing-key",
+      event_type: "m.dummy",
+      content: JsonObject([]),
+    )
+  assert crypto.decrypt_olm(
+      bob,
+      sender_curve25519: alice_curve,
+      ciphertext: field(to_bob, "ciphertext"),
+    )
+    == Error(Nil)
+}
+
 pub fn decrypt_unknown_session_fails_test() {
   let vault = crypto.new("@a:x", "A")
   // No inbound session for this id -> Error, not a crash.

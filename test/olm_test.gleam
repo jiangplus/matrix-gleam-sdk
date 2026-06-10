@@ -85,6 +85,34 @@ pub fn wrong_session_fails_test() {
   assert olm.decrypt(bob, olm.NormalMessage, "bm90IGEgcmVhbCBtZXNzYWdl") == Error(Nil)
 }
 
+pub fn skip_cap_rejects_huge_gap_test() {
+  // A message whose chain index is implausibly far ahead must be refused
+  // rather than banking millions of skipped keys (a memory-exhaustion guard).
+  let alice = olm.create_account()
+  let bob = olm.create_account() |> olm.generate_one_time_keys(1)
+  let #(_, bob_identity) = olm.identity_keys(bob)
+  let #(_, alice_identity) = olm.identity_keys(alice)
+  let assert [#(_id, bob_otk), ..] = olm.unpublished_one_time_keys(bob)
+  let assert Ok(session) =
+    olm.create_outbound(alice, their_identity: bob_identity, their_one_time: bob_otk)
+
+  // Advance the sender ~2100 messages without delivering any; the last is
+  // past the 2000-step cap.
+  let body = encrypt_n(session, 2100, "")
+  assert olm.create_inbound(bob, their_identity: alice_identity, body: body)
+    == Error(Nil)
+}
+
+fn encrypt_n(session: olm.Session, n: Int, last: String) -> String {
+  case n <= 0 {
+    True -> last
+    False -> {
+      let #(session, _t, body) = olm.encrypt(session, <<"x":utf8>>)
+      encrypt_n(session, n - 1, body)
+    }
+  }
+}
+
 pub fn matches_inbound_test() {
   let alice = olm.create_account()
   let bob = olm.create_account() |> olm.generate_one_time_keys(1)

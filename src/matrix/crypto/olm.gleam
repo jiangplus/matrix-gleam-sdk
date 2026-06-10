@@ -25,10 +25,9 @@ const ratchet_info = <<"OLM_RATCHET":utf8>>
 
 const cipher_info = <<"OLM_KEYS":utf8>>
 
-const zero_salt = <<
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0,
->>
+/// The most chain-key steps we will skip to decrypt an out-of-order message,
+/// matching libolm. Bounds the work (and memory) an attacker can force.
+const max_skip = 2000
 
 // Field tags for the Olm message wire format.
 const tag_ratchet_key = 0x0A
@@ -222,7 +221,7 @@ pub fn create_outbound(
     p.x25519_ecdh(base_priv, bob_one_time):bits,
   >>
 
-  let derived = p.hkdf_sha256(zero_salt, secret, root_info, 64)
+  let derived = p.hkdf_sha256(p.zero_salt, secret, root_info, 64)
   let assert <<root_key:bytes-32, chain_key:bytes-32>> = derived
 
   Ok(Session(
@@ -273,7 +272,7 @@ pub fn create_inbound(
     p.x25519_ecdh(account.identity.private, base_pub):bits,
     p.x25519_ecdh(bob_one_time.private, base_pub):bits,
   >>
-  let derived = p.hkdf_sha256(zero_salt, secret, root_info, 64)
+  let derived = p.hkdf_sha256(p.zero_salt, secret, root_info, 64)
   let assert <<root_key:bytes-32, chain_key:bytes-32>> = derived
 
   // The embedded normal message carries Alice's ratchet key T_0.
@@ -467,6 +466,10 @@ fn decrypt_with_chain(
       Ok(#(session, plaintext))
     }
     False -> {
+      // Refuse to skip an implausible number of messages: each skipped index
+      // banks a message key, so an attacker-chosen huge index would exhaust
+      // memory before the MAC is ever checked.
+      use <- guard(target_index - chain.index <= max_skip)
       // Advance to target_index, banking each intermediate message key.
       let #(chain_key, skipped) =
         advance_to(chain.chain_key, chain.index, target_index, chain.ratchet_key, [])
@@ -534,7 +537,7 @@ fn chain_message_key(chain_key: BitArray) -> BitArray {
 }
 
 fn cipher_keys(message_key: BitArray) -> #(BitArray, BitArray, BitArray) {
-  let okm = p.hkdf_sha256(zero_salt, message_key, cipher_info, 80)
+  let okm = p.hkdf_sha256(p.zero_salt, message_key, cipher_info, 80)
   let assert <<aes_key:bytes-32, hmac_key:bytes-32, iv:bytes-16>> = okm
   #(aes_key, hmac_key, iv)
 }

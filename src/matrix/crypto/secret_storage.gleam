@@ -14,11 +14,6 @@ import gleam/result
 import gleam/string
 import matrix/crypto/primitives as p
 
-const zero_salt = <<
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0,
->>
-
 /// An SSSS-encrypted blob, as stored in account data.
 pub type Encrypted {
   Encrypted(iv: String, ciphertext: String, mac: String)
@@ -117,7 +112,7 @@ pub fn check_key(storage_key: BitArray, iv: String, mac: String) -> Bool {
 }
 
 fn derive_keys(storage_key: BitArray, name: String) -> #(BitArray, BitArray) {
-  let okm = p.hkdf_sha256(zero_salt, storage_key, <<name:utf8>>, 64)
+  let okm = p.hkdf_sha256(p.zero_salt, storage_key, <<name:utf8>>, 64)
   let assert <<aes_key:bytes-32, mac_key:bytes-32>> = okm
   #(aes_key, mac_key)
 }

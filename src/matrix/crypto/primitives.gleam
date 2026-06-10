@@ -11,6 +11,14 @@ import gleam/json as gjson
 import gleam/list
 import gleam/string
 
+/// 32 zero bytes — the "no salt" value for the HKDF derivations the Matrix
+/// crypto algorithms specify. (HMAC zero-pads the key, so this is equivalent
+/// to an empty salt.)
+pub const zero_salt = <<
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0,
+>>
+
 // --- Hashing & derivation ----------------------------------------------
 
 @external(javascript, "../../crypto_ffi.mjs", "sha256")
@@ -184,11 +192,33 @@ fn encode_string(s: String) -> String {
   "\"" <> escape(s) <> "\""
 }
 
+/// Escape a string for JSON, including all C0 control characters as the spec
+/// requires. Non-ASCII characters are left as raw UTF-8 (the shortest
+/// encoding), which is what canonical JSON wants.
 fn escape(s: String) -> String {
-  s
-  |> string.replace("\\", "\\\\")
-  |> string.replace("\"", "\\\"")
-  |> string.replace("\n", "\\n")
-  |> string.replace("\r", "\\r")
-  |> string.replace("\t", "\\t")
+  string.to_utf_codepoints(s)
+  |> list.map(escape_codepoint)
+  |> string.concat
+}
+
+fn escape_codepoint(cp: UtfCodepoint) -> String {
+  case string.utf_codepoint_to_int(cp) {
+    0x22 -> "\\\""
+    0x5C -> "\\\\"
+    0x08 -> "\\b"
+    0x09 -> "\\t"
+    0x0A -> "\\n"
+    0x0C -> "\\f"
+    0x0D -> "\\r"
+    code if code < 0x20 -> "\\u00" <> two_hex(code)
+    _ -> string.from_utf_codepoints([cp])
+  }
+}
+
+fn two_hex(code: Int) -> String {
+  let hex = string.lowercase(int.to_base16(code))
+  case string.length(hex) {
+    1 -> "0" <> hex
+    _ -> hex
+  }
 }

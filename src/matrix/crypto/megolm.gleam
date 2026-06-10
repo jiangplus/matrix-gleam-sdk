@@ -16,10 +16,11 @@ import matrix/crypto/wire
 
 const keys_info = <<"MEGOLM_KEYS":utf8>>
 
-const zero_salt = <<
-  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-  0, 0, 0, 0, 0, 0,
->>
+/// The most ratchet steps a single decrypt will advance. The ratchet is
+/// wound one step at a time, so without a bound an attacker-chosen index
+/// (up to 2^32) would hang the process. A generous cap still covers any
+/// realistic room before its session is rotated.
+const max_advance = 1_000_000
 
 const tag_message_index = 0x08
 
@@ -219,6 +220,7 @@ pub fn decrypt(
 
   use #(index, ciphertext) <- result.try(parse_payload(payload))
   use <- bool_guard(index >= session.counter)
+  use <- bool_guard(index - session.counter <= max_advance)
 
   let ratchet = advance_to(session.ratchet, session.counter, index)
   let #(aes_key, hmac_key, iv) = message_keys(ratchet)
@@ -329,7 +331,7 @@ fn message_keys(ratchet: Ratchet) -> #(BitArray, BitArray, BitArray) {
     ratchet.r2:bits,
     ratchet.r3:bits,
   >>
-  let okm = p.hkdf_sha256(zero_salt, material, keys_info, 80)
+  let okm = p.hkdf_sha256(p.zero_salt, material, keys_info, 80)
   let assert <<aes_key:bytes-32, hmac_key:bytes-32, iv:bytes-16>> = okm
   #(aes_key, hmac_key, iv)
 }
