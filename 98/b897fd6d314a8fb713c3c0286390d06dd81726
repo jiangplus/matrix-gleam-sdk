@@ -1,0 +1,41 @@
+test/engine_test.gleam
+  s_f05bd8a9e179ca::t_131ddb93c01cbd 1-7,9-13,17-18,20,22-23,25-31,33-66,68-93,95-157
+  s_f05bd8a9e179ca::t_d9d8daf86561b3 8
+  s_f05bd8a9e179ca::t_b9823b9fc3f301 14-16,19,21,24,32
+  s_f05bd8a9e179ca::t_580d32b41a2831 94
+  s_f05bd8a9e179ca::t_1c48abe2b43395 67
+test/primitives_kat_test.gleam
+  s_f05bd8a9e179ca::t_9f058ebf445af4 1-133
+test/event_test.gleam
+  s_f05bd8a9e179ca::t_a4dcef6f0f82c0 1-87
+test/persistence_test.gleam
+  s_f05bd8a9e179ca::t_7521f8520d48be 11
+  s_f05bd8a9e179ca::t_b990016ae1c727 1-10,12-152
+test/wire_test.gleam
+  s_f05bd8a9e179ca::t_27450c6316f532 1-63
+test/room_test.gleam
+  s_f05bd8a9e179ca::t_727d274cb71a13 8-9
+  s_f05bd8a9e179ca::t_aa9097b811272d 1-7,10-113
+src/matrix/crypto/cross_signing.gleam
+  s_f05bd8a9e179ca::t_bdb40c336bc4e1 128-138
+test/trust_extra_test.gleam
+  s_f05bd8a9e179ca::t_3faf4fbd28a1bd 1-107
+README.md
+  s_f05bd8a9e179ca::t_f8219d206bb134 251-271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "98b897fd6d314a8fb713c3c0286390d06dd81726",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
