@@ -1,0 +1,48 @@
+src/matrix/crypto/megolm.gleam
+  s_f05bd8a9e179ca::t_acf296824b9df8 19-23
+  s_f05bd8a9e179ca::t_21678c6bff854a 223
+  s_f05bd8a9e179ca::t_e603810c459462 334
+test/olm_test.gleam
+  s_f05bd8a9e179ca::t_64ef893f8818b0 88-115
+src/matrix/crypto.gleam
+  s_f05bd8a9e179ca::t_cede447939e107 276,289-291,293
+  s_f05bd8a9e179ca::t_497726e2786ec2 512-517,525-535
+  s_f05bd8a9e179ca::t_00ec612403498e 172
+test/primitives_kat_test.gleam
+  s_f05bd8a9e179ca::t_724c43c994f904 124-133
+test/engine_test.gleam
+  s_f05bd8a9e179ca::t_39d2d08198b4d9 114-138
+src/matrix/crypto/secret_storage.gleam
+  s_f05bd8a9e179ca::t_e603810c459462 115
+src/matrix/crypto/primitives.gleam
+  s_f05bd8a9e179ca::t_b80b5613e20a32 14-21
+  s_f05bd8a9e179ca::t_fd62257b1799fa 195-197,199-223
+src/matrix/crypto/olm.gleam
+  s_f05bd8a9e179ca::t_7e4ec293e9c061 28-30
+  s_f05bd8a9e179ca::t_f28c917b424f1d 469-472
+  s_f05bd8a9e179ca::t_e603810c459462 224,275,540
+src/matrix/crypto/key_backup.gleam
+  s_f05bd8a9e179ca::t_e603810c459462 87
+test/crypto_engine_test.gleam
+  s_f05bd8a9e179ca::t_683dc62481c901 23,26
+dist/index.mjs
+  s_f05bd8a9e179ca::t_f5dca23bc4ce6b 260-264,2309-2311,2345-2347,2472-2483,2768-2770,2830-2846,2904-2911,5639-5642,6064-6065,6261-6294,6311-6344,6346-6348,6665,6810,6815-6818,6866,6871-6874,6901,6906-6909,6994-7000,7002,7004-7023,7239,7244-7247,7347,7352-7355,7371,7376-7379,7457,7462-7465,7948,8039,8044-8047,8055,8068,8073-8076,8294,8296-8313,8315-8326,8464,8469,8646,8806-8819,8927,8953-8966,10729,10734-10737,10746,10761,10766-10769,10919,10924-10927,10934,10947,10952-10955
+src/matrix/sync.gleam
+  s_f05bd8a9e179ca::t_286fbeb6dc84fc 124-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "a41e72afb610d8854959f6bbb3a38e912eac476d",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
