@@ -1,0 +1,64 @@
+COVERAGE.md
+  s_f05bd8a9e179ca::t_d795291e756dd3 57-61
+  s_f05bd8a9e179ca::t_0b0681ce70923d 83-104,107,111-114,117-118
+README.md
+  s_f05bd8a9e179ca::t_23a1e8ffb04e86 40,47,50-53
+  s_f05bd8a9e179ca::t_1be50501625e32 190-198
+  s_f05bd8a9e179ca::t_9680452caaacff 150
+  s_f05bd8a9e179ca::t_7e781ab7676959 248,254,256-259
+src/matrix/crypto/secret_storage.gleam
+  s_f05bd8a9e179ca::t_43019fec7cce3e 1-10,13,15-74,76-92,94-106,108-109,111-118,120-129,131-137,139-142,144,150,152-153
+  s_f05bd8a9e179ca::t_902e392254ef73 93,107,110
+  s_f05bd8a9e179ca::t_4f152e32efe0b7 119
+  s_f05bd8a9e179ca::t_149f19893d7117 11-12,14
+  s_f05bd8a9e179ca::t_1570ccf800bf8e 130,138,143,145-149,151,154-156
+  s_f05bd8a9e179ca::t_3bfca1bb71c4c1 75
+src/matrix/crypto/key_backup.gleam
+  s_f05bd8a9e179ca::t_d9a0132cb8fe61 44-48
+  s_f05bd8a9e179ca::t_3fad467d01eb95 1-43,49-140
+src/matrix/crypto/primitives.gleam
+  s_f05bd8a9e179ca::t_218b2f5c59d0fd 10
+  s_f05bd8a9e179ca::t_fe692c1128ef90 48-71
+  s_f05bd8a9e179ca::t_6d6ad6063efdbf 169-182
+test/trust_test.gleam
+  s_f05bd8a9e179ca::t_f0c9554b5c7f7f 187
+  s_f05bd8a9e179ca::t_fba21c49ba14c1 1-186,188-209
+src/matrix/e2ee.gleam
+  s_f05bd8a9e179ca::t_7bb4d1a4bf3cc7 198-200
+  s_f05bd8a9e179ca::t_41823fc0fbec14 243
+  s_f05bd8a9e179ca::t_3ddb5be111b98a 134-136,146
+  s_f05bd8a9e179ca::t_62b0018aaa7ee0 11
+  s_f05bd8a9e179ca::t_d66313698170b4 131-133,137-145,147-197,201-242,244-252
+src/matrix.gleam
+  s_f05bd8a9e179ca::t_b7861c88f5afdb 1305-1418
+src/crypto_ffi.mjs
+  s_f05bd8a9e179ca::t_caa988ae74452a 62-117
+src/matrix/crypto/cross_signing.gleam
+  s_f05bd8a9e179ca::t_6b1fab5d4e7767 61-69,83,87-92
+  s_f05bd8a9e179ca::t_55dc389d212f51 190-192,197-199,201-203
+  s_f05bd8a9e179ca::t_113f4bd4ed5364 95-127
+  s_f05bd8a9e179ca::t_013a9360673f2b 1-18,20-60,70-82,84-86,93-94,128-189,193-196,200,204-280
+  s_f05bd8a9e179ca::t_d0aa93d43d9ba5 19
+src/matrix/crypto/verification.gleam
+  s_f05bd8a9e179ca::t_16211d9447d59a 14,16
+  s_f05bd8a9e179ca::t_0676ec3a1745d5 1-13,15,17-233
+interop/interop.mjs
+  s_f05bd8a9e179ca::t_513f0b126b33ce 13-14
+  s_f05bd8a9e179ca::t_7cbe382c90f4f8 125-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "e72ac250838d88cff6638d9dcd8dead118e93265",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
