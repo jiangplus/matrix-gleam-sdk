@@ -53,6 +53,48 @@ For how this surface lines up with a real client's needs, see
 | `matrix/crypto/key_backup`    | Server-side key backup (`m.megolm_backup.v1`) |
 | `matrix/crypto/primitives`| Crypto bindings + unpadded base64 + canonical JSON |
 
+## Using it from TypeScript / JavaScript
+
+The SDK ships a prebuilt, dependency-free ESM bundle with TypeScript types in
+[`dist/`](dist/), so it can be consumed from any TS/JS project without a Gleam
+toolchain. The public surface is an idiomatic `MatrixClient` class —
+`async` methods that resolve on success and reject with a typed `MatrixError`
+(no Gleam `Result`/`Option` leaks; `mxc` media is `Uint8Array`).
+
+```ts
+import { MatrixClient, MatrixError } from "matrix-gleam-sdk";
+
+const client = await MatrixClient.login("https://matrix.org", "alice", "pw");
+const room = await client.createRoom({ name: "Hi", preset: "private" });
+const eventId = await client.sendText(room, "Hello from TypeScript!");
+await client.sendReaction(room, eventId, "👋");
+
+const page = await client.messages(room, { limit: 20 });
+const batch = await client.sync({ timeoutMs: 0 });        // typed SyncResult
+
+try {
+  await client.login(/* ... */);
+} catch (e) {
+  if (e instanceof MatrixError) console.error(e.kind, e.status, e.message);
+}
+```
+
+`MatrixClient` covers the everyday surface: sessions, sending (text / message /
+event / state / reactions / replies / edits / redactions), rooms (create / join /
+leave / invite / kick / ban / knock / name / topic / avatar), reading (sync,
+history, state, context, relations, search), account data, profiles, media
+(upload / download / file / image), devices, and a `request()` escape hatch.
+End-to-end encryption is exposed under the `raw` namespace (the Gleam-shaped
+API) — see `ts/example.ts` and the E2EE section below.
+
+```bash
+npm run build      # gleam build -> esbuild bundle -> tsc declarations -> dist/
+```
+
+The bundle inlines the compiled Gleam; the only external is the built-in
+`node:crypto`, so it runs on Node / Bun / Deno. (See the runtime note under
+[End-to-end encryption](#end-to-end-encryption) about browsers.)
+
 ## An echo bot
 
 ```gleam

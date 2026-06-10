@@ -3,6 +3,5 @@
 /build
 erl_crash.dump
 node_modules/
-package.json
 package-lock.json
 .env

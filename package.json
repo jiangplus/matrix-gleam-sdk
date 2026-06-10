@@ -1,0 +1,44 @@
+{
+  "name": "matrix-gleam-sdk",
+  "version": "0.1.0",
+  "description": "A lean Matrix client SDK with from-scratch E2EE, written in Gleam and usable from TypeScript/JavaScript.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "COVERAGE.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "bash scripts/build-dist.sh",
+    "test:gleam": "gleam test",
+    "test:interop": "node interop/interop.mjs"
+  },
+  "keywords": [
+    "matrix",
+    "matrix-client",
+    "e2ee",
+    "olm",
+    "megolm",
+    "gleam"
+  ],
+  "license": "Apache-2.0",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@matrix-org/olm": "^3.2.15",
+    "esbuild": "^0.28.0",
+    "typescript": "^6.0.3"
+  }
+}

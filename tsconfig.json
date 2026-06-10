@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022"],
+    "types": [],
+    "strict": true,
+    "noEmitOnError": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "ts",
+    "outDir": "dist",
+    "skipLibCheck": true
+  },
+  "include": ["ts/**/*.ts"],
+  "exclude": ["ts/example.ts"]
+}
