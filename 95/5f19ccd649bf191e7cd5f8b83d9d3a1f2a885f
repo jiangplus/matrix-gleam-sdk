@@ -1,0 +1,30 @@
+src/matrix.gleam
+  s_f05bd8a9e179ca::t_dd5849f9b437de 29,38
+  s_f05bd8a9e179ca::t_0e7d0a8949d426 574-776,779-789
+src/matrix_ffi.mjs
+  s_f05bd8a9e179ca::t_08fc21c839d37e 25-55
+  s_f05bd8a9e179ca::t_055ae710b3763d 1-3
+src/matrix/api.gleam
+  s_f05bd8a9e179ca::t_b8f70b72c47396 130-168
+  s_f05bd8a9e179ca::t_00e7ad88ebb8f2 206-219
+README.md
+  s_f05bd8a9e179ca::t_a259afcefc810a 197-198,201-205
+src/examples/showcase.gleam
+  s_f05bd8a9e179ca::t_ec35160a2b321f 1-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.5.6",
+  "base_commit_sha": "955f19ccd649bf191e7cd5f8b83d9d3a1f2a885f",
+  "prompts": {},
+  "sessions": {
+    "s_f05bd8a9e179ca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06bd285e-f367-4618-bbd7-ff5ecdd3aac1",
+        "model": "claude-opus-4-8"
+      },
+      "human_author": "jiangplus <jiang.plus.times@gmail.com>"
+    }
+  }
+}
